@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>太陽ウォッチ 屋外統合検証 v4 独立取得版</title>
+<style>
+body{margin:0;background:#f4f5f7;color:#20242a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.wrap{max-width:640px;margin:auto;padding:20px}.card{background:#fff;border:1px solid #dfe3e8;border-radius:16px;padding:16px}.bad{background:#fff0f0;border-color:#e0aaaa}pre{white-space:pre-wrap;word-break:break-word}
+</style>
+</head>
+<body>
+<div class="wrap"><div class="card" id="status">屋外統合検証 v4 独立取得版 を読み込んでいます…</div></div>
+<script>
+(async()=>{
+  const status=document.getElementById('status');
+  try{
+    let src=await fetch('iphone-field.html?v=20261125-permission1',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('統合検証版の取得に失敗: '+r.status);return r.text();});
+    const terminal='  document.open();document.write(html);document.close();';
+    if(!src.includes(terminal)) throw new Error('統合検証版の拡張位置が見つかりません');
+
+    const patches=[];
+    patches.push({
+      label:'diagnostic state',
+      from:'    headingAnchor:{offset:null,count:0,locked:false,absoluteHeading:null},',
+      to:'    headingAnchor:{offset:null,count:0,locked:false,absoluteHeading:null},\n    headingDiagnostics:{startedAtMs:null,startedAtIso:null,lockedAtMs:null,lockedAtIso:null,lockElapsedMs:null,resetCount:0,lastResetAtIso:null},'
+    });
+    patches.push({
+      label:'heading lock timing',
+      from:'    if(state.headingAnchor.count>=HEADING_ANCHOR_LOCK_SAMPLES) state.headingAnchor.locked=true;',
+      to:"    if(state.headingAnchor.count>=HEADING_ANCHOR_LOCK_SAMPLES){\n      state.headingAnchor.locked=true;\n      if(!finite(state.headingDiagnostics.lockedAtMs)){\n        state.headingDiagnostics.lockedAtMs=performance.now();\n        state.headingDiagnostics.lockedAtIso=new Date().toISOString();\n        state.headingDiagnostics.lockElapsedMs=finite(state.headingDiagnostics.startedAtMs)?state.headingDiagnostics.lockedAtMs-state.headingDiagnostics.startedAtMs:null;\n      }\n    }"
+    });
+    patches.push({
+      label:'heading convergence start',
+      from:'        state.headingAnchor={offset:null,count:0,locked:false,absoluteHeading:null};\n        window.addEventListener(\'deviceorientation\',onOrientation,true);',
+      to:"        state.headingAnchor={offset:null,count:0,locked:false,absoluteHeading:null};\n        state.headingDiagnostics.startedAtMs=performance.now();\n        state.headingDiagnostics.startedAtIso=new Date().toISOString();\n        state.headingDiagnostics.lockedAtMs=null;\n        state.headingDiagnostics.lockedAtIso=null;\n        state.headingDiagnostics.lockElapsedMs=null;\n        window.addEventListener('deviceorientation',onOrientation,true);"
+    });
+    patches.push({
+      label:'diagnostic sample fields',
+      from:'      heading_anchor_count:state.headingAnchor.count,',
+      to:"      heading_anchor_count:state.headingAnchor.count,\n      heading_convergence_started_at_iso:state.headingDiagnostics.startedAtIso,\n      heading_convergence_locked_at_iso:state.headingDiagnostics.lockedAtIso,\n      heading_convergence_time_ms:state.headingDiagnostics.lockElapsedMs,\n      heading_reset_count:state.headingDiagnostics.resetCount,\n      heading_last_reset_at_iso:state.headingDiagnostics.lastResetAtIso,"
+    });
+    patches.push({
+      label:'diagnostic controls',
+      from:'    <div id="gateText" class="muted">安定性が1.5秒継続すると測定できます。</div>\n    <button id="recordBtn" class="primary" disabled>10秒測定 ＋ 時刻推定</button>',
+      to:'    <div id="gateText" class="muted">安定性が1.5秒継続すると測定できます。</div>\n    <div id="headingConvergenceText" class="muted mono" style="margin-top:7px">方位収束: センサー開始待ち</div>\n    <button id="resetHeadingBtn" class="secondary" type="button">方位だけ再初期化</button>\n    <button id="recordBtn" class="primary" disabled>10秒測定 ＋ 時刻推定</button>'
+    });
+    patches.push({
+      label:'diagnostic render hook',
+      from:'    const stab=updateStability();',
+      to:'    updateHeadingDiagnosticUi();\n    const stab=updateStability();'
+    });
+
+    const featureCode=`
+  function updateHeadingDiagnosticUi(){
+    const el=$('headingConvergenceText');
+    if(!el) return;
+    const d=state.headingDiagnostics;
+    if(!finite(d.startedAtMs)){
+      el.textContent='方位収束: センサー開始待ち';
+      return;
+    }
+    if(state.headingAnchor.locked&&finite(d.lockElapsedMs)){
+      el.textContent='方位収束: '+(d.lockElapsedMs/1000).toFixed(2)+'秒 / 再初期化 '+d.resetCount+'回';
+      return;
+    }
+    const elapsed=(performance.now()-d.startedAtMs)/1000;
+    el.textContent='方位収束中（初回有効姿勢または再初期化から）: '+elapsed.toFixed(1)+'秒 / anchor '+state.headingAnchor.count+'/'+HEADING_ANCHOR_LOCK_SAMPLES+' / 再初期化 '+d.resetCount+'回';
+  }
+
+  function resetHeadingOnly(){
+    if(!state.started||state.recording||state.finishInProgress) return;
+    clearAcquiredHeading();
+    state.headingDiagnostics.resetCount++;
+    state.headingDiagnostics.lastResetAtIso=new Date().toISOString();
+    startHeadingDiagnostics();
+    setStatus('sensorStatus','センサー: 方位再初期化','warn');
+    updateHeadingDiagnosticUi();
+    render();
+  }
+
+  const resetHeadingBtn=$('resetHeadingBtn');
+  if(resetHeadingBtn) resetHeadingBtn.addEventListener('click',resetHeadingOnly);
+`;
+    patches.push({
+      label:'diagnostic feature code',
+      from:'  renderHistory();\n})();',
+      to:featureCode+'\n  renderHistory();\n})();'
+    });
+
+    patches.push(...[{"label":"gate","from":"    $('recordBtn').disabled=!usable || state.recording;","to":"    $('recordBtn').disabled=!usable || state.recording || state.finishInProgress || window.__solarwatchRecoveryReady!==true;"},{"label":"gate message","from":"    $('gateText').textContent=!state.headingAnchor.locked","to":"    $('gateText').textContent=window.__solarwatchRecoveryReady!==true?'4種類の必須機能の取得完了を待っています':!state.headingAnchor.locked"},{"label":"guard","from":"    if(state.recording) return;\n    // render() がボタンを有効化した時点の安定判定を使用する。","to":"    if(state.recording || state.finishInProgress || window.__solarwatchRecoveryReady!==true || !state.headingAnchor.locked || !state.location || !finite(state.location.accuracy) || state.location.accuracy>MAX_GPS_ACCURACY){render();return;}\n    // render() がボタンを有効化した時点の安定判定を使用する。"},{"label":"invalid reason","from":"    const valid=reasons.length===0;","to":"    if(state.recordAbortReason) reasons.push(state.recordAbortReason);\n    const valid=reasons.length===0;"},{"label":"bridge","from":"  $('startBtn').onclick=permissionRecoveryEnabled?startWithPermissionRecovery:startAll;","to":"\n  $('startBtn').disabled=true;\n  $('startBtn').onclick=null;\n  window.__solarwatchRecoveryReady=false;\n  window.__solarwatchRecoveryBridge={\n    video:$('video'),\n    protected:()=>state.recording||state.finishInProgress,\n    status:setStatus,render,\n    setReady(value){window.__solarwatchRecoveryReady=value===true;},\n    accept(kind,data){\n      if(kind==='camera'){state.stream=data;return;}\n      if(kind==='gps'){state.location=data;render();return;}\n      if(kind==='orientation'){if([data.alpha,data.beta,data.gamma].every(finite)){state.started=true;if(!finite(state.headingDiagnostics.startedAtMs))startHeadingDiagnostics();}onOrientation(data);return;}\n      if(kind==='absoluteOrientation'){onAbsoluteOrientation(data);return;}\n      if(kind==='motion')onMotion(data);\n    },\n    invalidate(kind,reason){\n      if(state.recording&&!state.recordAbortReason)state.recordAbortReason=reason;\n      if(kind==='gps')state.location=null;\n      else if(kind==='camera')state.stream=null;\n      else if(kind==='orientation'){\n        state.started=false;clearAcquiredHeading();state.headingDiagnostics.startedAtMs=null;state.headingDiagnostics.startedAtIso=null;state.headingDiagnostics.lockedAtMs=null;state.headingDiagnostics.lockedAtIso=null;state.headingDiagnostics.lockElapsedMs=null;\n      }else if(kind==='motion'){\n        state.ax=state.ay=state.az=state.agx=state.agy=state.agz=state.ra=state.rb=state.rg=null;\n        state.stableHeading=[];state.stableRotation=[];state.readySince=null;\n      }\n      render();\n    }\n  };\n  if(platformName()==='Android'&&$('deviceLabel').value==='iPhone1')$('deviceLabel').value='Android1';\n\n  $('userSavedBtn').onclick=()=>{$('history').scrollIntoView({behavior:'smooth',block:'start'});};\n"},{"label":"detail metrics","from":"    <div id=\"headingConvergenceText\"","to":"    <div class=\"notice\" style=\"margin-top:10px\">屋内の任意方向測定は動作確認用。太陽照準による精度評価とは区別してください。</div><h2 style=\"margin-top:12px\">方位・姿勢の詳細（現在値）</h2><div class=\"grid\"><div class=\"metric\"><div class=\"label\">現在の北基準（OS方位）</div><div class=\"value\" id=\"diag_rawAbsolute\">--</div></div><div class=\"metric\"><div class=\"label\">アンカー確定時の北基準</div><div class=\"value\" id=\"diag_anchorAbsolute\">--</div></div><div class=\"metric\"><div class=\"label\">アンカー補正量</div><div class=\"value\" id=\"diag_anchorOffset\">--</div></div><div class=\"metric\"><div class=\"label\">端末上端の3D方位</div><div class=\"value\" id=\"diag_topHeading\">--</div></div><div class=\"metric\"><div class=\"label\">光軸の3D生方位</div><div class=\"value\" id=\"diag_rawOptical\">--</div></div><div class=\"metric\"><div class=\"label\">WMM補正前の光軸方位</div><div class=\"value\" id=\"diag_beforeWmm\">--</div></div><div class=\"metric\"><div class=\"label\">WMM磁気偏角</div><div class=\"value\" id=\"diag_declination\">--</div></div><div class=\"metric\"><div class=\"label\">補正後の真方位</div><div class=\"value\" id=\"diag_trueHeading\">--</div></div><div class=\"metric\"><div class=\"label\">canonical高度角 −90〜90°</div><div class=\"value\" id=\"diag_canonicalElevation\">--</div></div><div class=\"metric\"><div class=\"label\">orientation α</div><div class=\"value\" id=\"diag_alpha\">--</div></div><div class=\"metric\"><div class=\"label\">orientation β</div><div class=\"value\" id=\"diag_beta\">--</div></div><div class=\"metric\"><div class=\"label\">orientation γ</div><div class=\"value\" id=\"diag_gamma\">--</div></div><div class=\"metric\"><div class=\"label\">absolute α</div><div class=\"value\" id=\"diag_absoluteAlpha\">--</div></div><div class=\"metric\"><div class=\"label\">アンカー収束状況</div><div class=\"value\" id=\"diag_anchorCount\">--</div></div></div>\n    <div id=\"headingConvergenceText\""},{"label":"render hook","from":"    updateHeadingDiagnosticUi();\n    const stab=updateStability();","to":"    updateHeadingDiagnosticUi();\n    updateAcquisitionDetails();\n    const stab=updateStability();"},{"label":"heading helpers","from":"  function resetHeadingOnly(){\n","to":"\n  function startHeadingDiagnostics(){\n    const d=state.headingDiagnostics;\n    d.startedAtMs=performance.now();d.startedAtIso=new Date().toISOString();\n    d.lockedAtMs=null;d.lockedAtIso=null;d.lockElapsedMs=null;\n  }\n  function clearAcquiredHeading(){\n    state.a=state.b=state.g=state.absAlpha=state.iosHeading=state.iosAccuracy=null;\n    state.camera3d=state.baseHeading=state.primaryHeading=state.cameraElevation=state.displayElevation360=null;\n    state.headingAnchor={offset:null,count:0,locked:false,absoluteHeading:null};\n    state.flip={active:false,prevRaw:null,lastJump:null,lastJumpElevation:null,toggleCount:0,recoveryCount:0,lastRecoveryReason:''};\n    state.stableHeading=[];state.stableRotation=[];state.readySince=null;\n    state.lastStability={ready:false,held:false,headingSd:null,maxRot:null,heldMs:0};\n  }\n  function updateAcquisitionDetails(){\n    const a=state.headingAnchor,top=topVectorFromOrientation(state.a,state.b,state.g);\n    const values={rawAbsolute:currentAbsoluteTopHeading(),anchorAbsolute:a.absoluteHeading,anchorOffset:a.offset,topHeading:top?.rawHeading,rawOptical:state.camera3d?.rawHeading,beforeWmm:state.baseHeading,declination:state.wmmDeclination,trueHeading:state.primaryHeading,canonicalElevation:state.cameraElevation,alpha:state.a,beta:state.b,gamma:state.g,absoluteAlpha:state.absAlpha};\n    for(const [id,value] of Object.entries(values)){const el=$('diag_'+id);if(el)el.textContent=fmt(value,2);}\n    $('diag_anchorCount').textContent=a.count+'/'+HEADING_ANCHOR_LOCK_SAMPLES+(a.locked?' LOCK':'');\n    $('resetHeadingBtn').disabled=!state.started||state.recording||state.finishInProgress;\n  }\n\n  function resetHeadingOnly(){\n"},{"label":"history shortcut","from":"    <button id=\"startBtn\" class=\"green\">","to":"    <button id=\"userSavedBtn\" type=\"button\" class=\"hidden\">保存履歴へ</button>\n    <button id=\"startBtn\" class=\"green\">"},{"label":"styles","from":"</head>","to":"<style>body .recovery-panel{color:var(--text);max-width:none}body .recovery-panel small,body .recovery-panel p{color:var(--muted)}body .recovery-panel a{color:#1659a3}body .recovery-panel .recovery-row{border-color:var(--line)}body .recovery-panel .recovery-row button{background:#eef1f4;color:#222}body .recovery-panel button:disabled{opacity:.45}</style>\n</head>"},{"label":"shared module","from":"</body>","to":"<script type=\"module\" src=\"modules/user-recovery.js?v=20261207a\"><\/script>\n</body>"},{"label":"title","from":"<title>太陽ウォッチ 屋外統合検証 v3 — iPhone / Android</title>","to":"<title>太陽ウォッチ 屋外統合検証 v4 独立取得版</title>"},{"label":"h1","from":"<h1 style=\"margin-top:12px\">☀️ 屋外統合検証 v3 — iPhone / Android</h1>","to":"<h1 style=\"margin-top:12px\">☀️ 屋外統合検証 v4 独立取得版</h1>"}]);
+
+    const injected=patches.map(p=>
+      '  if(!html.includes('+JSON.stringify(p.from)+')) throw new Error('+JSON.stringify('v4追加パッチ対象が見つかりません: ')+ '+'+JSON.stringify(p.label)+');\n'+
+      '  html=html.replace('+JSON.stringify(p.from)+','+JSON.stringify(p.to)+');'
+    ).join('\n\n')+'\n\n'+terminal;
+
+    src=src.replace(terminal,()=>injected.replace(/<\/script/gi,'<\\/script'));
+    document.open();document.write(src);document.close();
+  }catch(e){
+    status.className='card bad';
+    status.innerHTML='<strong>統合検証 v4 読み込みエラー</strong><pre>'+String(e&&e.stack||e)+'</pre>';
+  }
+})();
+</script>
+</body>
+</html>
