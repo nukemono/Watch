@@ -167,17 +167,12 @@
       else if(b?.confidence==='low')$('resultDetail').textContent=`磁気バイアスは推定できましたが残差RMS ${b.residual_rms_deg.toFixed(1)}°が大きいため補正を採用せず、1回観測の推定値を表示しています。`;
     }
   }
-  async function processLatest(){
-    if(!$('biasMode')?.checked||!pendingStart)return;
-    const all=await getSessions();if(!all.length)return;
-    const latest=all[0],created=Date.parse(latest.created_at);
-    if(!finite(created)||created<pendingStart-5000||latest.session_id===processedId)return;
-    processedId=latest.session_id;latest.magnetic_bias_mode=true;latest.observation_time_iso=obsTime(latest)?.toISOString()||latest.created_at;
+  function prepareBiasResult(latest,withCurrent){
+    latest.magnetic_bias_mode=true;latest.observation_time_iso=obsTime(latest)?.toISOString()||latest.created_at;
     // base側で計算済みの1回観測結果を退避し、複数観測補正が成立するまで暫定結果として保持する。
     if(latest.result&&!latest.single_observation_result){
       latest.single_observation_result={...latest.result,estimation_method:'single_observation'};
     }
-    const withCurrent=[latest,...all.slice(1)];
     const b=estimate(withCurrent,latest);latest.bias_estimation=b;
     if(b.status==='estimated'&&b.confidence!=='low'){
       const estTime=new Date(b.current_estimated_time_iso),actual=obsTime(latest);
@@ -185,6 +180,14 @@
     }else{
       latest.result=latest.single_observation_result||latest.result||null;
     }
+    return latest;
+  }
+  async function processLatest(){
+    if(!$('biasMode')?.checked||!pendingStart)return;
+    const all=await getSessions();if(!all.length)return;
+    const latest=all[0],created=Date.parse(latest.created_at);
+    if(!finite(created)||created<pendingStart-5000||latest.session_id===processedId)return;
+    processedId=latest.session_id;prepareBiasResult(latest,[latest,...all.slice(1)]);
     await putSession(latest);applyResultUi(latest);await refreshStatus();
   }
   function csvEscape(v){if(v===null||v===undefined)return '';const s=String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
@@ -202,8 +205,24 @@
     if($('biasMode')?.checked&&$('recordBtn')&&!document.getElementById('recordingBox')?.classList.contains('hidden'))$('recordBtn').textContent='10秒測定 ＋ 磁気バイアス推定';
   }
   function init(){
-    injectUi();overrideDownloads();refreshStatus();
-    new MutationObserver(()=>{if(!$('resultCard')?.classList.contains('hidden'))setTimeout(processLatest,50);}).observe($('resultCard'),{attributes:true,attributeFilter:['class']});
+    injectUi();
+    const manual=window.__solarwatchIntegratedManualSave;
+    if(manual){
+      // Preview uses a copy and reads history; no writes until the page's explicit save action.
+      manual.prepare=async(session,enabled)=>{
+        if(!enabled)return session;
+        const all=await getSessions(),latest={...session};
+        return prepareBiasResult(latest,[latest,...all.filter(s=>s.session_id!==latest.session_id)]);
+      };
+      manual.show=applyResultUi;
+      manual.exportCurrent=session=>download(session.session_id+'.csv',csvText([session]));
+      manual.refresh=refreshStatus;
+      if($('downloadAllBtn'))$('downloadAllBtn').onclick=async()=>{const ss=await getSessions();if(!ss.length)return alert('保存データがありません');download('solarwatch_iphone_field_all.csv',csvText(ss));};
+      refreshStatus();
+    }else{
+      overrideDownloads();refreshStatus();
+      new MutationObserver(()=>{if(!$('resultCard')?.classList.contains('hidden'))setTimeout(processLatest,50);}).observe($('resultCard'),{attributes:true,attributeFilter:['class']});
+    }
     setInterval(()=>{if($('biasMode')?.checked&&$('recordBtn')&&!$('recordingBox')?.classList.contains('hidden'))$('recordBtn').textContent='10秒測定 ＋ 磁気バイアス推定';},500);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
