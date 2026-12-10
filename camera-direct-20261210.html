@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>太陽ウォッチ カメラ直接取得診断</title>
+<style>body{font:16px system-ui,sans-serif;max-width:560px;padding:16px;margin:auto;background:#f5f6f8;color:#20242a}h1{font-size:22px}button{display:block;box-sizing:border-box;width:100%;padding:12px;margin:10px 0;font:inherit;border:1px solid #aab1bb;border-radius:8px;background:#fff;color:inherit}button:disabled{opacity:.55}video{width:100%;background:#20242a;aspect-ratio:4/3;object-fit:contain;border-radius:8px}pre,textarea{box-sizing:border-box;width:100%;white-space:pre-wrap;overflow-wrap:anywhere;background:white;border:1px solid #ddd;padding:10px;font:12px monospace}small{display:block;color:#5b6570}</style></head>
+<body><h1>カメラ直接取得診断</h1><p>最小構成の独立比較用。方向・動作センサー、GPS、アプリの保存領域、外部送信は使用しません。</p>
+<video id="preview" autoplay muted playsinline></video>
+<button id="basic">A 基本カメラを直接取得</button><button id="rear">B 背面指定で直接取得</button><button id="stop" disabled>カメラ停止</button><button id="permission">カメラ権限状態を照会（要求しない）</button>
+<p id="status" role="status" aria-live="polite">待機中</p><pre id="log"></pre><button id="copy">診断結果をコピー</button><textarea id="manual" hidden readonly rows="8"></textarea>
+<small>通常ブラウザのタブで使用。撮影画像や位置情報は記録しません。取得が成功したら映像の確認後、停止してください。権限照会が非対応でもカメラの非対応とは限りません。</small>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),video=$('preview'),events=[];
+let pending=false,stream=null,generation=0,frameTimer=null,frameCallback=null;
+const modes={basic:{video:true,audio:false},rear:{video:{facingMode:{ideal:'environment'}},audio:false}};
+function context(){
+ let topLevel=null,cameraPolicy='unsupported',standalone=null,activation=null;
+ try{topLevel=window.top===window;}catch{}
+ try{const policy=document.permissionsPolicy||document.featurePolicy;if(typeof policy?.allowsFeature==='function')cameraPolicy=policy.allowsFeature('camera');}catch{cameraPolicy='query-error';}
+ try{standalone=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;}catch{}
+ try{activation=navigator.userActivation?.isActive??null;}catch{}
+ return {origin:location.origin,secure:isSecureContext,topLevel,visibility:document.visibilityState,focused:document.hasFocus(),standalone,cameraPolicy,userActivation:activation,api:typeof navigator.mediaDevices?.getUserMedia==='function',userAgent:navigator.userAgent};
+}
+function report(event,detail={}){events.push({event,at:new Date().toISOString(),...detail});if(events.length>80)events.shift();$('log').textContent=JSON.stringify(events,null,2);}
+function status(text){$('status').textContent=text;}
+function controls(){for(const id of ['basic','rear'])$(id).disabled=pending||!!stream;$('stop').disabled=!pending&&!stream;}
+function release(s){for(const t of s?.getTracks?.()||[])try{t.stop();}catch{}}
+function clearFrame(){if(frameTimer!==null){clearTimeout(frameTimer);frameTimer=null;}if(frameCallback!==null){video.cancelVideoFrameCallback?.(frameCallback);frameCallback=null;}}
+function stop(){generation++;clearFrame();release(stream);stream=null;try{video.pause();video.srcObject=null;}catch{}status(pending?'許可要求の応答待ち。応答後に停止します。':'停止しました');report('stop',{pending});controls();}
+function errorInfo(e){return {name:String(e?.name||'Error'),message:String(e?.message||e),code:typeof e?.code==='number'?e.code:null};}
+function frame(id){
+ if(id!==generation||!stream)return;
+ clearFrame();const detail={width:video.videoWidth,height:video.videoHeight,paused:video.paused};
+ if(detail.width>0&&detail.height>0&&!detail.paused){report('frame-confirmed',detail);status('映像フレームを確認。画面の映像を確認して停止してください。');}
+ else {report('frame-not-confirmed',detail);status('ストリーム取得済み、映像フレーム未確認');}
+}
+function start(kind){
+ if(pending||stream)return;
+ const id=++generation,started=performance.now();
+ pending=true;controls();status('カメラ許可・API応答待ち');report('request',{kind,context:context(),constraints:modes[kind]});
+ // ボタン操作から同期的に直接呼ぶ。権限照会や別APIをawaitしない。
+ let result;
+ try{result=navigator.mediaDevices.getUserMedia(modes[kind]);}
+ catch(e){pending=false;report('request-error',{kind,stage:'getUserMedia',elapsedMs:Math.round(performance.now()-started),...errorInfo(e)});status('取得失敗: '+errorInfo(e).name);controls();return;}
+ Promise.resolve(result).then(s=>{
+  pending=false;
+  if(id!==generation){release(s);report('late-stream-released');status('停止しました');controls();return;}
+  const track=s.getVideoTracks()[0];
+  if(!track||track.readyState==='ended'){release(s);report('stream-invalid',{kind});status('有効な映像トラックがありません');controls();return;}
+  stream=s;const facing=track.getSettings?.().facingMode||'unknown';
+  report('stream-acquired',{kind,elapsedMs:Math.round(performance.now()-started),facing,rearVerified:facing==='environment',muted:track.muted,readyState:track.readyState});
+  status('ストリーム取得成功。映像確認中。');controls();
+  try{
+    video.srcObject=s;const playing=video.play();
+    Promise.resolve(playing).then(()=>{
+      if(id!==generation||!stream)return;
+      report('play-resolved');
+      if(typeof video.requestVideoFrameCallback==='function')frameCallback=video.requestVideoFrameCallback(()=>frame(id));
+      else if(video.videoWidth>0&&video.videoHeight>0&&!video.paused){frame(id);return;}
+      frameTimer=setTimeout(()=>frame(id),8000);
+    },e=>{if(id!==generation)return;report('play-error',errorInfo(e));status('カメラ取得成功、映像再生失敗: '+errorInfo(e).name);});
+  }catch(e){report('play-error',errorInfo(e));status('カメラ取得成功、映像接続失敗');}
+ },e=>{
+  pending=false;if(id!==generation){report('late-rejection-ignored');status('停止しました');controls();return;}
+  report('request-error',{kind,stage:'getUserMedia',elapsedMs:Math.round(performance.now()-started),...errorInfo(e)});status('取得失敗: '+errorInfo(e).name);controls();
+ });
+}
+$('basic').onclick=()=>start('basic');$('rear').onclick=()=>start('rear');$('stop').onclick=stop;
+$('permission').onclick=async()=>{try{const p=await navigator.permissions.query({name:'camera'});report('permission-query',{state:p.state});}catch(e){report('permission-query',{state:'unsupported-or-error',...errorInfo(e)});}};
+$('copy').onclick=async()=>{const data=JSON.stringify({version:'20261210-direct-1',events},null,2);try{await navigator.clipboard.writeText(data);status('コピーしました。共有する前に内容を確認してください。');}catch{$('manual').hidden=false;$('manual').value=data;$('manual').focus();$('manual').select();status('表示されたログを手動でコピーしてください。');}};
+window.addEventListener('pagehide',stop);report('boot',{context:context()});controls();
+</script></body></html>
