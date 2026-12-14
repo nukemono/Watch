@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>太陽ウォッチ 屋内影測定 v0.1</title>
+<style>body{font:16px system-ui,sans-serif;color:#19232e;background:#f4f6f8;margin:0}main{max-width:620px;margin:auto;padding:20px}h1{font-size:24px;margin:0 0 8px}h2{font-size:18px}section,form{background:white;border:1px solid #d5dde4;border-radius:12px;padding:16px;margin:12px 0}label{display:block;font-weight:600;margin:12px 0 4px}input:not([type=checkbox]),select,button{box-sizing:border-box;width:100%;font:inherit;padding:12px;border:1px solid #9eaab5;border-radius:8px;background:white;color:inherit}button{margin-top:12px;background:#234b69;color:white;cursor:pointer}button:disabled{opacity:.45;cursor:default}small,p{line-height:1.5}small{display:block;color:#4b5965}pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font:inherit;margin:0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.confirm{font-weight:400}.tag{font-size:13px;color:#4b5965}svg{max-width:100%;height:auto}@media(max-width:360px){.pair{grid-template-columns:1fr}}</style></head>
+<body><main><div class="tag">独立検証版 v0.1.0 / 日本標準時固定</div><h1>太陽ウォッチ：屋内影測定</h1><p>棒の影から太陽の方向を計算し、観測日・地点の太陽軌道から時刻を推定します。既存アプリの履歴には接続しません。</p>
+<section><h2>測り方</h2><svg viewBox="0 0 320 148" role="img" aria-label="水平面に立てた棒と影の長さ"><path d="M15 120H305" stroke="#64748b" stroke-width="2"/><path d="M85 120V25" stroke="#253e52" stroke-width="5"/><path d="M85 25L254 120" stroke="#d49a19" stroke-width="2" stroke-dasharray="5 4"/><path d="M85 120H254" stroke="#263f53" stroke-width="5"/><path d="M72 25V120M85 137H254" stroke="#278065" stroke-width="1.5"/><text x="62" y="75" text-anchor="end" font-size="13">高さ h</text><text x="170" y="135" text-anchor="middle" font-size="13">影長 L</text><text x="180" y="49" font-size="13">日光</text></svg><small>真北=0°、東=90°、南=180°、西=270°。棒の根元から影先端へ向かう方位を入力。太陽を直視せず、直射日光の明瞭な影を測定します。水平な台、垂直な棒、時計に依存しない真北基準が必要です。</small></section>
+<form id="form" novalidate>
+<label for="mode">測定方式</label><select id="mode"><option value="simulation">模擬入力（計算確認）</option><option value="direct_sun">直射日光による実測</option></select>
+<label class="confirm"><input id="confirmed" type="checkbox"> 直射日光・明瞭な影・台の水平・棒の垂直・独立した真北基準を確認した（実測時必須）</label>
+<label for="date">観測日（JST）</label><input id="date" type="date" min="1900-01-01" max="2100-12-31">
+<div class="pair"><div><label for="lat">緯度（北＋）</label><input id="lat" type="number" step="any" inputmode="decimal" placeholder="34.34"></div><div><label for="lon">経度（東＋）</label><input id="lon" type="number" step="any" inputmode="decimal" placeholder="134.04"></div></div>
+<small>観測地点の座標を手動入力します。例は初期値ではありません。</small>
+<div class="pair"><div><label for="height">棒の高さ（cm）</label><input id="height" type="number" step="any" inputmode="decimal" placeholder="10"></div><div><label for="length">影の長さ（cm）</label><input id="length" type="number" step="any" inputmode="decimal" placeholder="20"></div></div>
+<label for="direction">影の方位（真北基準°）</label><input id="direction" type="number" step="any" inputmode="decimal" placeholder="0〜360未満">
+<button type="submit">時刻を推定</button></form>
+<section><h2>計算結果</h2><pre id="output" role="status" aria-live="polite">未計算</pre><button id="export" type="button" disabled>今回の結果CSVを保存</button><small>端末時計の現在時刻を推定に利用しません。実際の時刻は別に記録し、後で比較してください。CSV出力以外の自動保存・通信は行いません。残差が小さくても観測誤差が小さいとは限りません。</small></section>
+<small>注意：曇天・夜間・人工照明だけの場合は実測として扱えません。幾何学的太陽高度を使用するため大気屈折・地形の補正は未対応です。</small></main>
+<script>
+'use strict';
+const VERSION='indoor-shadow-0.1.0';
+const SOURCE='079dfaff21263edc10cb79fe9d7a7f29abe15c86';
+function createCore(Date){
+// BEGIN PINNED OUTDOOR CORE
+  const rad = Math.PI/180, deg = 180/Math.PI;
+  const finite = Number.isFinite;
+  const norm = v => (v % 360 + 360) % 360;
+  const cd = (a,b) => ((a-b+540)%360)-180;
+  const ESTIMATION_MAX_AZ_ERROR_DEG = 30;
+  const ESTIMATION_MAX_EL_ERROR_DEG = 20;
+  const ESTIMATION_MAX_RESIDUAL_DEG = 20;
+  function julianDay(date){ return date.getTime()/86400000 + 2440587.5; }
+  function sunPosition(date,latDeg,lonDeg){
+    const jd=julianDay(date), T=(jd-2451545.0)/36525;
+    let L0=norm(280.46646 + T*(36000.76983 + 0.0003032*T));
+    const M=norm(357.52911 + T*(35999.05029 - 0.0001537*T));
+    const e=0.016708634 - T*(0.000042037 + 0.0000001267*T);
+    const Mr=M*rad;
+    const C=Math.sin(Mr)*(1.914602-T*(0.004817+0.000014*T))
+      +Math.sin(2*Mr)*(0.019993-0.000101*T)+Math.sin(3*Mr)*0.000289;
+    const trueLong=L0+C;
+    const omega=125.04-1934.136*T;
+    const lambda=trueLong-0.00569-0.00478*Math.sin(omega*rad);
+    const eps0=23+(26+(21.448-T*(46.815+T*(0.00059-T*0.001813)))/60)/60;
+    const eps=eps0+0.00256*Math.cos(omega*rad);
+    const dec=Math.asin(Math.sin(eps*rad)*Math.sin(lambda*rad));
+    const y=Math.tan((eps*rad)/2)**2;
+    const eq=4*deg*(y*Math.sin(2*L0*rad)-2*e*Math.sin(Mr)+4*e*y*Math.sin(Mr)*Math.cos(2*L0*rad)-0.5*y*y*Math.sin(4*L0*rad)-1.25*e*e*Math.sin(2*Mr));
+    const utcMin=date.getUTCHours()*60+date.getUTCMinutes()+date.getUTCSeconds()/60+date.getUTCMilliseconds()/60000;
+    let tst=(utcMin+eq+4*lonDeg)%1440; if(tst<0)tst+=1440;
+    let ha=tst/4-180; if(ha<-180)ha+=360;
+    const lat=latDeg*rad, har=ha*rad;
+    const cosZ=Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(har);
+    const zen=Math.acos(Math.max(-1,Math.min(1,cosZ)));
+    const elev=90-zen*deg;
+    const az=norm(Math.atan2(Math.sin(har),Math.cos(har)*Math.sin(lat)-Math.tan(dec)*Math.cos(lat))*deg+180);
+    return {azimuth:az,elevation:elev};
+  }
+  function angularDistance(az1,el1,az2,el2){
+    const a1=az1*rad,e1=el1*rad,a2=az2*rad,e2=el2*rad;
+    const c=Math.sin(e1)*Math.sin(e2)+Math.cos(e1)*Math.cos(e2)*Math.cos(a1-a2);
+    return Math.acos(Math.max(-1,Math.min(1,c)))*deg;
+  }
+  function estimateTime(obsAz,obsEl,when,lat,lon){
+    if(!finite(obsAz)||!finite(obsEl)||obsEl<-90||obsEl>90) return null;
+    const y=when.getFullYear(),m=when.getMonth(),d=when.getDate();
+    const acceptable=s=>{
+      const azError=Math.abs(cd(obsAz,s.azimuth));
+      const elError=Math.abs(obsEl-s.elevation);
+      return azError<=ESTIMATION_MAX_AZ_ERROR_DEG&&elError<=ESTIMATION_MAX_EL_ERROR_DEG;
+    };
+    let best=null;
+    for(let minute=0; minute<1440; minute++){
+      const t=new Date(y,m,d,0,minute,0,0);
+      const s=sunPosition(t,lat,lon);
+      if(s.elevation<-8||!acceptable(s)) continue;
+      const dist=angularDistance(obsAz,obsEl,s.azimuth,s.elevation);
+      if(!best||dist<best.dist) best={time:t,sun:s,dist};
+    }
+    if(!best) return null;
+    let fine=best;
+    for(let sec=-90;sec<=90;sec++){
+      const t=new Date(best.time.getTime()+sec*1000);
+      const s=sunPosition(t,lat,lon);
+      if(!acceptable(s)) continue;
+      const dist=angularDistance(obsAz,obsEl,s.azimuth,s.elevation);
+      if(dist<fine.dist) fine={time:t,sun:s,dist};
+    }
+    return fine.dist<=ESTIMATION_MAX_RESIDUAL_DEG?fine:null;
+  }
+// END PINNED OUTDOOR CORE
+  return {sunPosition,angularDistance,estimateTime};
+}
+// Civil-date adapter only; the astronomical functions above are verbatim.
+function civilDateClass(offsetMinutes){
+  if(!Number.isInteger(offsetMinutes)||Math.abs(offsetMinutes)>840)throw Error('Invalid UTC offset');
+  const offset=offsetMinutes*60000;
+  return class CivilDate extends Date{
+    constructor(...args){super(...(args.length>1?[Date.UTC(...args)-offset]:args));}
+    getFullYear(){return new Date(this.getTime()+offset).getUTCFullYear();}
+    getMonth(){return new Date(this.getTime()+offset).getUTCMonth();}
+    getDate(){return new Date(this.getTime()+offset).getUTCDate();}
+  };
+}
+const JST=540, JSTDate=civilDateClass(JST), jstCore=createCore(JSTDate);
+function parseDay(s){
+  if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))throw Error('観測日を入力してください。');
+  const [y,m,d]=s.split('-').map(Number);
+  if(y<1900||y>2100)throw Error('観測日は1900〜2100年の範囲にしてください。');
+  const day=new JSTDate(y,m-1,d,12,0,0,0);
+  if(day.getFullYear()!==y||day.getMonth()!==m-1||day.getDate()!==d)throw Error('存在しない日付です。');
+  return day;
+}
+function numeric(v,label,min,max,exclusiveMin=false,exclusiveMax=false){
+  if(typeof v!=='string'&&typeof v!=='number')throw Error(label+'を入力してください。');
+  if(typeof v==='string'&&!v.trim())throw Error(label+'を入力してください。');
+  const n=Number(v);
+  if(!Number.isFinite(n)||(exclusiveMin?n<=min:n<min)||(exclusiveMax?n>=max:n>max))throw Error(label+'が範囲外です。');
+  return n;
+}
+function shadowAngles(h,l,s){
+  h=numeric(h,'棒の高さ',0,Number.MAX_VALUE,true);
+  l=numeric(l,'影の長さ',0,Number.MAX_VALUE,true);
+  s=numeric(s,'影の方位',0,360,false,true);
+  const elevation=Math.atan2(h,l)*180/Math.PI;
+  if(!Number.isFinite(elevation)||elevation<=0||elevation>=90)throw Error('影が短すぎるか長すぎて方向・高度を確定できません。');
+  return {azimuth:(s+180)%360,elevation};
+}
+function formatJst(ms){
+  return new Date(ms+JST*60000).toISOString().slice(0,19).replace('T',' ');
+}
+function estimateShadow(input){
+  if(!['direct_sun','simulation'].includes(input.mode))throw Error('測定方式を選択してください。');
+  if(input.mode==='direct_sun'&&input.confirmed!==true)throw Error('直射日光・水平・垂直・真北基準を確認してください。');
+  const day=parseDay(input.date);
+  const lat=numeric(input.lat,'緯度',-90,90,true,true),lon=numeric(input.lon,'経度',-180,180);
+  const h=numeric(input.height,'棒の高さ',0,Number.MAX_VALUE,true),l=numeric(input.length,'影の長さ',0,Number.MAX_VALUE,true),s=numeric(input.direction,'影の方位',0,360,false,true);
+  const observed=shadowAngles(h,l,s);
+  const fit=jstCore.estimateTime(observed.azimuth,observed.elevation,day,lat,lon);
+  const valid=!!fit&&fit.sun.elevation>0&&formatJst(fit.time.getTime()).slice(0,10)===input.date;
+  return {version:VERSION,baseline:SOURCE,mode:input.mode,observation_date_jst:input.date,utc_offset_minutes:JST,latitude_deg:lat,longitude_deg:lon,rod_height_cm:h,shadow_length_cm:l,shadow_azimuth_true_deg:s,observed_sun_azimuth_deg:observed.azimuth,observed_sun_elevation_deg:observed.elevation,estimated_time_jst:valid?formatJst(fit.time.getTime()):null,estimated_time_iso:valid?fit.time.toISOString():null,predicted_sun_azimuth_deg:valid?fit.sun.azimuth:null,predicted_sun_elevation_deg:valid?fit.sun.elevation:null,angular_residual_deg:valid?fit.dist:null,status:valid?'estimated':'no_candidate'};
+}
+function csv(r){
+  const esc=v=>v===null?'':'"'+String(v).replace(/"/g,'""')+'"';
+  return Object.keys(r).join(',')+'\r\n'+Object.values(r).map(esc).join(',')+'\r\n';
+}
+function mount(doc,download){
+  const $=id=>doc.getElementById(id);
+  let latest=null;
+  function clear(){latest=null;$('output').textContent='未計算';$('export').disabled=true;}
+  $('form').addEventListener('input',clear);
+  $('form').addEventListener('change',clear);
+  $('form').addEventListener('submit',event=>{
+    event.preventDefault();clear();
+    try{
+      const input={mode:$('mode').value,confirmed:$('confirmed').checked,date:$('date').value,lat:$('lat').value,lon:$('lon').value,height:$('height').value,length:$('length').value,direction:$('direction').value};
+      latest=estimateShadow(input);
+      const r=latest;
+      $('output').textContent=(r.mode==='simulation'?'【模擬・現在時刻の実測ではありません】':'【直射日光・申告条件による推定】')+'\n太陽方位 '+r.observed_sun_azimuth_deg.toFixed(2)+'° / 高度 '+r.observed_sun_elevation_deg.toFixed(2)+'°\n'+(r.status==='estimated'?'推定時刻（JST）：'+r.estimated_time_jst+'\n角距離残差：'+r.angular_residual_deg.toFixed(3)+'°（時刻精度の保証ではありません）':'推定不可：観測日に有効な太陽位置の候補がありません。入力・測定条件を確認してください。');
+      $('export').disabled=false;
+    }catch(e){$('output').textContent=String(e.message||e);}
+  });
+  $('export').addEventListener('click',()=>{if(latest)download('solarwatch-indoor-'+latest.mode+'-'+latest.observation_date_jst+'.csv',csv(latest));});
+  clear();
+}
+
+mount(document,(name,data)=>{const url=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+</script></body></html>
