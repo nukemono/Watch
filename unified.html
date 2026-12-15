@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>太陽ウォッチ 屋外統合検証 v4 独立取得版</title>
+<style>
+*{box-sizing:border-box} :root{--bg:#f4f5f7;--card:#fff;--line:#dfe3e8;--text:#20242a;--muted:#68707a;--sun:#f59f00;--ok:#087f5b;--warn:#a15c00;--bad:#b83232}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.wrap{max-width:640px;margin:auto;padding:12px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+h1{font-size:1.35rem;margin:0 0 7px}h2{font-size:1.02rem;margin:0 0 8px}.muted{color:var(--muted);font-size:.82rem;line-height:1.55}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.metric{border:1px solid #e5e5e5;background:#fafafa;border-radius:10px;padding:9px;min-width:0}.label{font-size:.7rem;color:var(--muted)}.value{font-weight:800;font-size:1rem;margin-top:3px;word-break:break-word}.big{font-size:1.6rem}
+.statuses{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:9px}.status{padding:7px 5px;border:1px solid var(--line);border-radius:9px;text-align:center;font-size:.68rem;background:#fafafa}.ok{background:#eaf8ef;border-color:#98d3ad;color:#086b4e}.warn{background:#fff7dd;border-color:#ead274;color:#7a5200}.bad{background:#fff0f0;border-color:#e0aaaa;color:#9d2626}
+button,a.btn{width:100%;border:0;border-radius:11px;padding:13px 10px;font-size:15px;font-weight:800;margin-top:8px;cursor:pointer;text-decoration:none;display:block;text-align:center}.primary{background:var(--sun);color:#111}.secondary{background:#eef1f4;color:#222}.green{background:var(--ok);color:#fff}.danger{background:var(--bad);color:#fff}button:disabled{opacity:.45;cursor:not-allowed}
+.camera{position:relative;background:#111;border-radius:14px;aspect-ratio:3/4;overflow:hidden;margin:10px 0}video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-user-select:none;user-select:none}video::-webkit-media-controls,video::-webkit-media-controls-panel,video::-webkit-media-controls-start-playback-button{display:none!important;-webkit-appearance:none}.fallback{position:absolute;inset:0;display:grid;place-items:center;padding:20px;color:#ddd;text-align:center;background:linear-gradient(#31566b,#263238)}
+.reticle{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:96px;height:96px;border:3px solid #ffe066;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.25)}.reticle:before,.reticle:after{content:"";position:absolute;background:#ffe066}.reticle:before{width:2px;height:126px;left:50%;top:-18px}.reticle:after{height:2px;width:126px;top:50%;left:-18px}
+.overlay{position:absolute;left:8px;right:8px;bottom:8px;padding:7px;border-radius:8px;background:rgba(0,0,0,.58);color:#fff;text-align:center;font-size:.72rem}
+input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;font-size:16px}.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.progress{height:10px;background:#eee;border-radius:999px;overflow:hidden;margin:10px 0}.bar{height:100%;width:0;background:var(--sun);transition:width .12s}.notice{border:1px solid #ead274;background:#fff7dd;border-radius:10px;padding:9px;font-size:.8rem;line-height:1.5}.notice.badNotice{border-color:#e0aaaa;background:#fff0f0;color:#8d2020}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.history{border-top:1px solid #eee;padding:10px 0}.history:first-child{border-top:0}.hidden{display:none!important}
+@media(max-width:480px){.statuses{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr 1fr}}
+</style>
+<style>body .recovery-panel{color:var(--text);max-width:none}body .recovery-panel small,body .recovery-panel p{color:var(--muted)}body .recovery-panel a{color:#1659a3}body .recovery-panel .recovery-row{border-color:var(--line)}body .recovery-panel .recovery-row button{background:#eef1f4;color:#222}body .recovery-panel button:disabled{opacity:.45}</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <a href="index.html" class="btn secondary" style="margin-top:0">← プロトタイプ選択へ</a>
+    <h1 style="margin-top:12px">☀️ 屋外統合検証 v4 独立取得版</h1>
+    <a class="btn secondary" href="#savedHistoryCard">保存データを管理（権限不要）</a>
+    <div class="muted">センサー検証の生データと、太陽ウォッチMVPの時刻推定結果を<strong>同じ10秒セッション</strong>で保存します。iPhone / Android共通で、<strong>高度は0〜360°表示・内部はcanonical -90〜+90°</strong>、方位は水平時に北基準を固定して3Dカメラ光軸へ引き継ぎ、WMM2025で真北補正します。10秒測定では高回転サンプルを適応的に除外し、太陽軌道と整合しない推定値は採用しません。</div>
+  </div>
+
+  <div class="card">
+    <h2>測定条件</h2>
+    <div class="row">
+      <div><div class="label">端末名</div><input id="deviceLabel" value="iPhone1"></div>
+      <div><div class="label">条件ID</div><input id="conditionId" value="I1"></div>
+    </div>
+    <div id="biasModeBox" class="notice" style="margin-top:10px">
+      <label style="display:flex;align-items:center;gap:8px;font-weight:800"><input id="biasMode" type="checkbox" style="width:auto;transform:scale(1.25)"> 磁気バイアス推定モード</label>
+      <div id="biasModeStatus" class="muted" style="margin-top:6px">OFF：従来の1回観測推定</div>
+    </div>
+    <button id="userSavedBtn" type="button" class="hidden">保存履歴へ</button>
+    <button id="startBtn" class="green">カメラ・センサー・GPSを開始</button>
+    <div class="statuses">
+      <div id="cameraStatus" class="status warn">カメラ: 待機</div>
+      <div id="sensorStatus" class="status warn">センサー: 待機</div>
+      <div id="gpsStatus" class="status warn">GPS: 待機</div>
+      <div id="readyStatus" class="status warn">安定性: 待機</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>太陽照準</h2>
+    <div class="camera">
+      <video id="video" autoplay muted playsinline disablepictureinpicture controlslist="nodownload noplaybackrate noremoteplayback" tabindex="-1" aria-hidden="true"></video>
+      <div id="fallback" class="fallback">カメラを開始してください</div>
+      <div class="reticle"></div>
+      <div class="overlay">太陽の中心を照準中央へ合わせ、できるだけ静止したまま10秒測定</div>
+    </div>
+    <button id="recordBtn" class="primary" disabled>10秒測定 ＋ 時刻推定</button>
+    <button id="cancelRecordBtn" type="button" class="secondary hidden" disabled>測定をキャンセル</button>
+    <div id="cancelStatus" class="muted" role="status" aria-live="polite"></div>
+    <div id="recordingBox" class="hidden">
+      <div class="progress"><div id="bar" class="bar"></div></div>
+      <div id="recordingText" class="muted">0 / 10.0 秒</div>
+    </div>
+    <div id="gateText" class="muted">安定性が1.5秒継続すると測定できます。</div>
+    <div class="grid">
+      <div class="metric"><div class="label">主方位 / 3D光軸 + WMM（真北）</div><div id="heading" class="value big">--</div></div>
+      <div class="metric"><div class="label">高度角 0–360°表示（内部 -90〜+90°）</div><div id="elevation" class="value big">--</div></div>
+      <div class="metric"><div class="label">raw webkitCompass</div><div id="rawHeading" class="value">--</div></div>
+      <div class="metric"><div class="label">Compass Accuracy</div><div id="compassAccuracy" class="value">--</div></div>
+      <div class="metric"><div class="label">beta姿勢角 0–360</div><div id="beta360" class="value">--</div></div>
+      <div class="metric"><div class="label">3Dカメラ方位 診断</div><div id="camera3dHeading" class="value">--</div></div>
+      <div class="metric"><div class="label">GPS精度</div><div id="gpsAccuracy" class="value">--</div></div>
+      <div class="metric"><div class="label">回転速度 最大軸</div><div id="rotationRate" class="value">--</div></div>
+    </div>
+    <div class="muted mono" id="sourceText">方位ソース: --</div>
+    <div id="flipText" class="muted mono">180°補正: --</div>
+    <div class="notice" style="margin-top:10px">屋内の任意方向測定は動作確認用。太陽照準による精度評価とは区別してください。</div><h2 style="margin-top:12px">方位・姿勢の詳細（現在値）</h2><div class="grid"><div class="metric"><div class="label">現在の北基準（OS方位）</div><div class="value" id="diag_rawAbsolute">--</div></div><div class="metric"><div class="label">アンカー確定時の北基準</div><div class="value" id="diag_anchorAbsolute">--</div></div><div class="metric"><div class="label">アンカー補正量</div><div class="value" id="diag_anchorOffset">--</div></div><div class="metric"><div class="label">端末上端の3D方位</div><div class="value" id="diag_topHeading">--</div></div><div class="metric"><div class="label">光軸の3D生方位</div><div class="value" id="diag_rawOptical">--</div></div><div class="metric"><div class="label">WMM補正前の光軸方位</div><div class="value" id="diag_beforeWmm">--</div></div><div class="metric"><div class="label">WMM磁気偏角</div><div class="value" id="diag_declination">--</div></div><div class="metric"><div class="label">補正後の真方位</div><div class="value" id="diag_trueHeading">--</div></div><div class="metric"><div class="label">canonical高度角 −90〜90°</div><div class="value" id="diag_canonicalElevation">--</div></div><div class="metric"><div class="label">orientation α</div><div class="value" id="diag_alpha">--</div></div><div class="metric"><div class="label">orientation β</div><div class="value" id="diag_beta">--</div></div><div class="metric"><div class="label">orientation γ</div><div class="value" id="diag_gamma">--</div></div><div class="metric"><div class="label">absolute α</div><div class="value" id="diag_absoluteAlpha">--</div></div><div class="metric"><div class="label">アンカー収束状況</div><div class="value" id="diag_anchorCount">--</div></div></div>
+    <div id="headingConvergenceText" class="muted mono" style="margin-top:7px">方位収束: センサー開始待ち</div>
+    <button id="resetHeadingBtn" class="secondary" type="button">方位だけ再初期化</button>
+
+  </div>
+
+  <div id="resultCard" class="card hidden">
+    <h2>測定結果</h2>
+    <div class="grid">
+      <div class="metric"><div class="label">測定品質</div><div id="qualityValue" class="value big">--</div></div>
+      <div class="metric"><div class="label">推定時刻</div><div id="estimatedTime" class="value big">--</div></div>
+      <div class="metric"><div class="label">端末時刻との差</div><div id="timeError" class="value big">--</div></div>
+      <div class="metric"><div class="label">観測 方位平均</div><div id="obsHeading" class="value">--</div></div>
+      <div class="metric"><div class="label">観測 高度平均</div><div id="obsElevation" class="value">--</div></div>
+      <div class="metric"><div class="label">方位 SD</div><div id="headingSd" class="value">--</div></div>
+      <div class="metric"><div class="label">高度 SD</div><div id="elevationSd" class="value">--</div></div>
+      <div class="metric"><div class="label">安定サンプル率</div><div id="readyRatio" class="value">--</div></div>
+      <div class="metric"><div class="label">角度残差</div><div id="residual" class="value">--</div></div>
+      <div class="metric"><div class="label">GPS精度</div><div id="resultGps" class="value">--</div></div>
+      <div class="metric"><div class="label">実時刻の太陽方位との差</div><div id="actualAzError" class="value">--</div></div>
+      <div class="metric"><div class="label">実時刻の太陽高度との差</div><div id="actualElError" class="value">--</div></div>
+      <div class="metric"><div class="label">磁気影響候補（検証専用）</div><div id="magneticAssessment" class="value">--</div></div>
+    </div>
+    <div id="resultDetail" class="notice" style="margin-top:10px">--</div>
+    <div id="saveStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">未保存</div>
+    <button id="saveResultBtn" class="green" type="button" disabled>この測定を保存する</button>
+    <button id="downloadBtn" class="secondary">この測定のCSVをダウンロード</button>
+    <button id="againBtn" class="secondary">同じ条件でもう一度測る</button>
+  </div>
+
+  <div class="card" id="savedHistoryCard">
+    <h2>保存済みセッション</h2>
+    <div id="historyReadStatus" class="muted" role="status" aria-live="polite">保存履歴を読み込み中…</div>
+    <button id="historyRefreshBtn" class="secondary" type="button" disabled>履歴を再読み込み</button>
+    <fieldset id="historyFieldset" style="border:0;padding:0;margin:0;min-width:0"><div style="margin:8px 0"><div id="selectedHistoryCount" class="muted" aria-live="polite">選択 0件</div><div class="row"><button id="historySelectAll" class="secondary" type="button">すべて選択</button><button id="historyDeselectAll" class="secondary" type="button">選択解除</button></div><button id="historyShareSelected" class="green" type="button" disabled>選択したCSVを共有</button><button id="historyDownloadSelected" class="secondary" type="button" disabled>選択したCSVを結合して保存</button><div class="muted">共有は端末の共有画面で送信先を選択します。共有できない端末では結合CSVを保存してください。</div><div id="historyShareStatus" class="muted" role="status" aria-live="polite"></div></div><div id="history" class="muted">読み込み中…</div><button id="historyMoreBtn" class="secondary hidden" type="button">さらに表示</button></fieldset>
+    <div id="historyStatus" class="muted" role="status" aria-live="polite" style="margin-top:8px"></div>
+    <button id="downloadAllBtn" class="secondary">保存済み全セッションCSV</button>
+    <button id="clearBtn" class="danger">保存データをすべて削除</button>
+  </div>
+</div>
+
+<script src="wmm.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const rad = Math.PI/180, deg = 180/Math.PI;
+  const finite = Number.isFinite;
+  const norm = v => (v % 360 + 360) % 360;
+  const cd = (a,b) => ((a-b+540)%360)-180;
+  const IOS_JUMP_MIN = 150;
+  const IOS_ZONE_MIN = 120, IOS_ZONE_MAX = 150;
+  const IOS_SAFE_LOW_MAX = 120, IOS_SAFE_HIGH_MIN = 150, IOS_SAFE_HIGH_MAX = 180;
+  const SAMPLE_MS = 50, RECORD_MS = 10000;
+  const READY_WINDOW_MS = 2500, READY_HOLD_MS = 800;
+  const READY_HEADING_SD_MAX = 5, READY_ROT_MAX = 20;
+  const RECORD_HEADING_SD_MAX = 4, RECORD_ROT_MAX = 12, RECORD_ROT_ABORT = 25, RECORD_UNSTABLE_GRACE_MS = 400;
+  const FINAL_HEADING_SD_MAX = 3, FINAL_ELEV_SD_MAX = 3, MIN_SAMPLE_COUNT = 160, MIN_READY_RATIO = 0.8, MAX_GPS_ACCURACY = 50;
+  const ESTIMATION_MAX_AZ_ERROR_DEG = 30;
+  const ESTIMATION_MAX_EL_ERROR_DEG = 20;
+  const ESTIMATION_MAX_RESIDUAL_DEG = 20;
+  const HEADING_ANCHOR_MAX_TILT_DEG = 35;
+  const HEADING_ANCHOR_MIN_HORIZONTAL = 0.75;
+  const HEADING_ANCHOR_SMOOTHING = 0.2;
+  const HEADING_ANCHOR_LOCK_SAMPLES = 5;
+  const HEADING_ANCHOR_MAX_ROTATION_DEG_S = 8;
+  const DB_NAME = 'solarwatch_iphone_field_v1', STORE = 'sessions';
+
+  const state = {
+    stream:null, geoWatch:null, location:null, started:false,
+    a:null,b:null,g:null, absAlpha:null, iosHeading:null, iosAccuracy:null,
+    ax:null,ay:null,az:null,agx:null,agy:null,agz:null,ra:null,rb:null,rg:null,
+    camera3d:null, displayElevation360:null, cameraElevation:null,
+    baseHeading:null, primaryHeading:null, wmmDeclination:null, wmmModel:'',
+    headingAnchor:{offset:null,count:0,locked:false,absoluteHeading:null},
+    headingDiagnostics:{startedAtMs:null,startedAtIso:null,lockedAtMs:null,lockedAtIso:null,lockElapsedMs:null,resetCount:0,lastResetAtIso:null},
+    sampleTimer:null, recording:false, samples:[], recordStartPerf:0,
+    latestSession:null, pendingSession:null, savingResult:false, saveNotice:'', deletingHistory:false, historyLimit:12, historyRevision:0, historyReadState:'loading', historyCount:null, historyRows:[], historySelected:new Set(), historySharing:false, stableHeading:[], stableRotation:[], readySince:null,
+    lastStability:{ready:false,held:false,headingSd:null,maxRot:null,heldMs:0},
+    recordUnstableSince:null, recordAbortReason:null, finishInProgress:false, recordGeneration:0,
+    flip:{active:false,prevRaw:null,lastJump:null,lastJumpElevation:null,toggleCount:0,recoveryCount:0,lastRecoveryReason:''}
+  };
+
+  function screenDeg(){
+    if(screen.orientation && finite(screen.orientation.angle)) return screen.orientation.angle;
+    if(typeof window.orientation === 'number') return window.orientation;
+    return 0;
+  }
+  function fmt(v,d=1,s='°'){ return finite(v) ? v.toFixed(d)+s : '--'; }
+  function setStatus(id,text,kind){ const e=$(id); e.textContent=text; e.className='status '+kind; }
+
+  function betaElevation360(){
+    if(!finite(state.b)) return null;
+    return norm(state.b);
+  }
+
+  function normalElevationFromBeta(){
+    if(!finite(state.b)) return null;
+    // 従来方式：DeviceOrientation beta をそのまま高度角として使用。
+    // 水平≈0°、直角≈90°。3Dカメラ光軸の elevation は主値に使わない。
+    return Math.abs(state.b);
+  }
+
+  function cameraVectorFromOrientation(alpha,beta,gamma){
+    if(![alpha,beta,gamma].every(finite)) return null;
+    const a=alpha*rad,b=beta*rad,g=gamma*rad;
+    const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(g),sg=Math.sin(g);
+    let east=-(ca*sg + sa*sb*cg);
+    let north=-(sa*sg - ca*sb*cg);
+    let up=-(cb*cg);
+    const len=Math.hypot(east,north,up);
+    if(!len) return null;
+    east/=len; north/=len; up/=len;
+    const horizontal=Math.hypot(east,north);
+    return {
+      east,north,up,horizontal,
+      rawHeading:horizontal>1e-6?norm(Math.atan2(east,north)*deg+screenDeg()):null,
+      elevation:Math.asin(Math.max(-1,Math.min(1,up)))*deg
+    };
+  }
+
+  function updateIphoneFlip(raw){
+    if(!finite(raw)) return;
+    const elev=betaElevation360();
+    const f=state.flip;
+    if(finite(f.prevRaw) && finite(elev) && elev>=IOS_ZONE_MIN && elev<=IOS_ZONE_MAX){
+      const jump=Math.abs(cd(raw,f.prevRaw));
+      if(jump>=IOS_JUMP_MIN){
+        f.active=!f.active;
+        f.lastJump=cd(raw,f.prevRaw);
+        f.lastJumpElevation=elev;
+        f.toggleCount++;
+      }
+    }
+    let expected=null, reason='';
+    if(finite(elev)){
+      if(elev<=IOS_SAFE_LOW_MAX || elev>=240){ expected=false; reason='safe_low_or_wrap'; }
+      else if(elev>=IOS_SAFE_HIGH_MIN && elev<=IOS_SAFE_HIGH_MAX){ expected=true; reason='safe_high'; }
+    }
+    if(expected!==null && f.active!==expected){
+      f.active=expected;
+      f.recoveryCount++;
+      f.lastRecoveryReason=reason;
+    }
+    f.prevRaw=raw;
+  }
+
+  function correctedIphoneHeading(){
+    if(!finite(state.iosHeading)) return null;
+    return norm(state.iosHeading + (state.flip.active ? 180 : 0) + screenDeg());
+  }
+
+  function platformName(){
+    const ua=navigator.userAgent||'';
+    if(/Android/i.test(ua)) return 'Android';
+    if(/iPhone|iPad|iPod/i.test(ua)) return 'iOS';
+    return 'Other';
+  }
+
+  function topVectorFromOrientation(alpha,beta,gamma){
+    if(![alpha,beta,gamma].every(finite)) return null;
+    const a=alpha*rad,b=beta*rad;
+    const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
+    let east=-sa*cb;
+    let north=ca*cb;
+    let up=sb;
+    const len=Math.hypot(east,north,up);
+    if(!len) return null;
+    east/=len; north/=len; up/=len;
+    const horizontal=Math.hypot(east,north);
+    const rawHeading=horizontal>1e-6?norm(Math.atan2(east,north)*deg+screenDeg()):null;
+    return {east,north,up,horizontal,rawHeading};
+  }
+
+  function canonicalElevationFromDisplay360(displayDeg){
+    if(!finite(displayDeg)) return null;
+    const b=norm(displayDeg)*rad;
+    return Math.asin(Math.max(-1,Math.min(1,-Math.cos(b))))*deg;
+  }
+
+  function currentAbsoluteTopHeading(){
+    if(finite(state.iosHeading)) return norm(state.iosHeading+screenDeg());
+    if(finite(state.absAlpha)) return norm(360-state.absAlpha+screenDeg());
+    return null;
+  }
+
+  function updateHeadingAnchor(){
+    if(state.headingAnchor.locked) return;
+    const top=topVectorFromOrientation(state.a,state.b,state.g);
+    const display=betaElevation360();
+    const absoluteHeading=currentAbsoluteTopHeading();
+    if(!top||!finite(top.rawHeading)||!finite(display)||!finite(absoluteHeading)) return;
+    const tilt=Math.min(display,360-display);
+    const rotation=Math.max(...[state.ra,state.rb,state.rg].filter(finite).map(Math.abs),0);
+    if(tilt>HEADING_ANCHOR_MAX_TILT_DEG||top.horizontal<HEADING_ANCHOR_MIN_HORIZONTAL||rotation>HEADING_ANCHOR_MAX_ROTATION_DEG_S) return;
+
+    const target=norm(cd(absoluteHeading,top.rawHeading));
+    if(!finite(state.headingAnchor.offset)) state.headingAnchor.offset=target;
+    else state.headingAnchor.offset=norm(state.headingAnchor.offset+cd(target,state.headingAnchor.offset)*HEADING_ANCHOR_SMOOTHING);
+    state.headingAnchor.absoluteHeading=absoluteHeading;
+    state.headingAnchor.count++;
+    if(state.headingAnchor.count>=HEADING_ANCHOR_LOCK_SAMPLES){
+      state.headingAnchor.locked=true;
+      if(!finite(state.headingDiagnostics.lockedAtMs)){
+        state.headingDiagnostics.lockedAtMs=performance.now();
+        state.headingDiagnostics.lockedAtIso=new Date().toISOString();
+        state.headingDiagnostics.lockElapsedMs=finite(state.headingDiagnostics.startedAtMs)?state.headingDiagnostics.lockedAtMs-state.headingDiagnostics.startedAtMs:null;
+      }
+    }
+  }
+
+  function cameraHeadingBeforeWmm(){
+    if(!state.headingAnchor.locked||!state.camera3d||!finite(state.camera3d.rawHeading)||!finite(state.headingAnchor.offset)) return null;
+    return norm(state.camera3d.rawHeading+state.headingAnchor.offset);
+  }
+
+  function currentWmmResult(){
+    if(!window.WMM2025||!WMM2025.loaded||!state.location) return null;
+    const loc=state.location;
+    if(!finite(loc.lat)||!finite(loc.lon)) return null;
+    try{
+      return WMM2025.calculate(loc.lat,loc.lon,finite(loc.altitude)?loc.altitude:0,new Date());
+    }catch(e){
+      return null;
+    }
+  }
+
+  function circularStats(values){
+    const a=values.filter(finite);
+    if(!a.length) return {mean:null,sd:null};
+    let sx=0,sy=0;
+    for(const v of a){ sx+=Math.sin(v*rad); sy+=Math.cos(v*rad); }
+    const mean=norm(Math.atan2(sx,sy)*deg);
+    const R=Math.hypot(sx,sy)/a.length;
+    const sd=R>0 ? Math.sqrt(Math.max(0,-2*Math.log(Math.min(1,R))))*deg : 180;
+    return {mean,sd};
+  }
+  function meanSd(values){
+    const a=values.filter(finite);
+    if(!a.length) return {mean:null,sd:null};
+    const mean=a.reduce((x,y)=>x+y,0)/a.length;
+    const sd=Math.sqrt(a.reduce((s,v)=>s+(v-mean)**2,0)/a.length);
+    return {mean,sd};
+  }
+
+  function quantile(sorted,q){
+    if(!sorted.length) return null;
+    const pos=(sorted.length-1)*q;
+    const lo=Math.floor(pos),hi=Math.ceil(pos);
+    if(lo===hi) return sorted[lo];
+    return sorted[lo]+(sorted[hi]-sorted[lo])*(pos-lo);
+  }
+
+  function sampleRotation(sample){
+    return Math.max(...[sample.rotation_alpha_deg_s,sample.rotation_beta_deg_s,sample.rotation_gamma_deg_s].filter(finite).map(Math.abs),0);
+  }
+
+  function motionStableSubset(samples){
+    if(samples.length<20) return samples;
+    const rotations=samples.map(sampleRotation).filter(finite).sort((a,b)=>a-b);
+    if(rotations.length<20) return samples;
+    const q1=quantile(rotations,0.25),q3=quantile(rotations,0.75);
+    const iqr=Math.max(0,q3-q1);
+    const limit=q3+1.5*iqr;
+    const filtered=samples.filter(s=>sampleRotation(s)<=limit);
+    return filtered.length>=Math.max(30,Math.floor(samples.length*0.4))?filtered:samples;
+  }
+
+  function updateStability(){
+    const now=performance.now();
+    state.stableHeading=state.stableHeading.filter(x=>now-x.t<=READY_WINDOW_MS);
+    state.stableRotation=state.stableRotation.filter(x=>now-x.t<=READY_WINDOW_MS);
+    if(finite(state.primaryHeading)) state.stableHeading.push({t:now,v:state.primaryHeading});
+    const rot=Math.max(...[state.ra,state.rb,state.rg].filter(finite).map(Math.abs),0);
+    state.stableRotation.push({t:now,v:rot});
+    const hs=circularStats(state.stableHeading.map(x=>x.v));
+    const maxRot=Math.max(...state.stableRotation.map(x=>x.v),0);
+    const rawReady=state.stableHeading.length>=15 && finite(hs.sd) && hs.sd<=READY_HEADING_SD_MAX && maxRot<=READY_ROT_MAX && finite(state.cameraElevation);
+    if(rawReady){ if(state.readySince===null) state.readySince=now; } else state.readySince=null;
+    const heldMs=state.readySince===null?0:now-state.readySince;
+    const held=rawReady && heldMs>=READY_HOLD_MS;
+    state.lastStability={ready:rawReady,held,headingSd:hs.sd,maxRot,heldMs};
+    if(held) setStatus('readyStatus','安定性: 良好','ok');
+    else if(rawReady) setStatus('readyStatus','安定性: 安定中 '+(heldMs/1000).toFixed(1)+'/0.8秒','warn');
+    else setStatus('readyStatus','安定性: 参考 SD '+(finite(hs.sd)?hs.sd.toFixed(1)+'°':'--'),'warn');
+    return state.lastStability;
+  }
+
+  function render(){
+    state.camera3d=cameraVectorFromOrientation(state.a,state.b,state.g);
+    state.displayElevation360=betaElevation360();
+    state.cameraElevation=state.camera3d&&finite(state.camera3d.elevation)
+      ?state.camera3d.elevation
+      :canonicalElevationFromDisplay360(state.displayElevation360);
+
+    updateHeadingAnchor();
+    state.baseHeading=cameraHeadingBeforeWmm();
+    const wmm=currentWmmResult();
+    state.wmmDeclination=wmm&&finite(wmm.declination)?wmm.declination:null;
+    state.wmmModel=wmm?.model||'';
+    state.primaryHeading=finite(state.baseHeading)&&finite(state.wmmDeclination)
+      ?norm(state.baseHeading+state.wmmDeclination)
+      :null;
+
+    $('heading').textContent=fmt(state.primaryHeading);
+    $('elevation').textContent=fmt(state.displayElevation360);
+    $('rawHeading').textContent=fmt(currentAbsoluteTopHeading());
+    $('compassAccuracy').textContent=finite(state.iosAccuracy)?'±'+state.iosAccuracy.toFixed(1)+'°':'--';
+    $('beta360').textContent=fmt(state.displayElevation360);
+    $('camera3dHeading').textContent=state.camera3d?fmt(state.camera3d.rawHeading):'--';
+    $('gpsAccuracy').textContent=state.location?state.location.accuracy.toFixed(1)+' m':'--';
+    const rr=Math.max(...[state.ra,state.rb,state.rg].filter(finite).map(Math.abs),0);
+    $('rotationRate').textContent=fmt(rr,1,'°/s');
+
+    if(!state.headingAnchor.locked){
+      $('sourceText').textContent=`方位ソース: ${platformName()} / 北基準取得待ち ${state.headingAnchor.count}/${HEADING_ANCHOR_LOCK_SAMPLES}`;
+    }else if(finite(state.wmmDeclination)){
+      $('sourceText').textContent=`方位ソース: 3Dカメラ光軸 ${fmt(state.baseHeading)} + WMM偏角 ${state.wmmDeclination>=0?'+':''}${state.wmmDeclination.toFixed(2)}° → 真方位 ${fmt(state.primaryHeading)}`;
+    }else{
+      $('sourceText').textContent='方位ソース: 3D光軸アンカー済み / WMM2025待ち';
+    }
+    $('flipText').textContent=`旧iPhone 180°診断: ${state.flip.active?'ON':'OFF'} / anchor ${state.headingAnchor.locked?'LOCK':'LEARNING'}`;
+
+    updateHeadingDiagnosticUi();
+    updateAcquisitionDetails();
+    const stab=updateStability();
+    const gpsOk=state.location && finite(state.location.accuracy) && state.location.accuracy<=MAX_GPS_ACCURACY;
+    const sensorOk=finite(state.primaryHeading) && finite(state.cameraElevation) && state.cameraElevation>=-90 && state.cameraElevation<=90;
+    const usable=state.started && state.location && gpsOk && sensorOk && state.headingAnchor.locked;
+    $('recordBtn').disabled=!usable || state.recording || state.finishInProgress || !!state.pendingSession || state.savingResult || state.deletingHistory || window.__solarwatchRecoveryReady!==true;
+    syncHistoryControls();
+    syncCancelControl();
+    $('gateText').textContent=state.pendingSession?'測定結果を保存するか、保存せずに終了してください。':window.__solarwatchRecoveryReady!==true?'4種類の必須機能の取得完了を待っています':!state.headingAnchor.locked
+      ?'最初に端末を水平に置き、北基準を取得してください。'
+      :!state.location?'GPS待機中'
+      :!gpsOk?`GPS精度 ${state.location.accuracy.toFixed(0)}m：50m以下を待っています`
+      :!finite(state.wmmDeclination)?'WMM2025偏角の計算待ち'
+      :!sensorOk?'3D方位・canonical高度の取得待ち'
+      :stab.held?'測定できます。高度表示は0–360°、内部推定は-90〜+90°です。'
+      :'測定できます。手振れは10秒データから適応的に外れ値を弱めます。';
+    if(sensorOk) setStatus('sensorStatus','センサー: OK','ok');
+  }
+
+  function onOrientation(e){
+    state.a=finite(e.alpha)?e.alpha:null;
+    state.b=finite(e.beta)?e.beta:null;
+    state.g=finite(e.gamma)?e.gamma:null;
+    state.iosHeading=finite(e.webkitCompassHeading)?norm(e.webkitCompassHeading):state.iosHeading;
+    state.iosAccuracy=finite(e.webkitCompassAccuracy)?e.webkitCompassAccuracy:state.iosAccuracy;
+    if(e.absolute===true&&finite(e.alpha)) state.absAlpha=e.alpha;
+    if(finite(state.iosHeading)) updateIphoneFlip(state.iosHeading);
+    render();
+  }
+
+  function onAbsoluteOrientation(e){
+    if(finite(e.alpha)) state.absAlpha=e.alpha;
+    render();
+  }
+  function onMotion(e){
+    const a=e.acceleration||{}, g=e.accelerationIncludingGravity||{}, r=e.rotationRate||{};
+    state.ax=finite(a.x)?a.x:null; state.ay=finite(a.y)?a.y:null; state.az=finite(a.z)?a.z:null;
+    state.agx=finite(g.x)?g.x:null; state.agy=finite(g.y)?g.y:null; state.agz=finite(g.z)?g.z:null;
+    state.ra=finite(r.alpha)?r.alpha:null; state.rb=finite(r.beta)?r.beta:null; state.rg=finite(r.gamma)?r.gamma:null;
+    render();
+  }
+
+  async function requestPermissions(){
+    if(typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function'){
+      const p=await DeviceOrientationEvent.requestPermission();
+      if(p!=='granted') throw new Error('方向センサーが許可されませんでした');
+    }
+    if(typeof DeviceMotionEvent!=='undefined' && typeof DeviceMotionEvent.requestPermission==='function'){
+      const p=await DeviceMotionEvent.requestPermission();
+      if(p!=='granted') throw new Error('モーションセンサーが許可されませんでした');
+    }
+  }
+
+  async function startCamera(){
+    try{
+      state.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+      const video=$('video');
+      // iOS Safari の動画プレイヤーUIを無効化し、カメラプレビューとしてだけ使う。
+      video.controls=false;
+      video.removeAttribute('controls');
+      video.autoplay=true;
+      video.muted=true;
+      video.defaultMuted=true;
+      video.playsInline=true;
+      video.setAttribute('playsinline','');
+      video.setAttribute('webkit-playsinline','');
+      if('disablePictureInPicture' in video) video.disablePictureInPicture=true;
+      video.srcObject=state.stream;
+      if(!video.dataset.cameraPauseGuard){
+        video.dataset.cameraPauseGuard='1';
+        video.addEventListener('pause',()=>{
+          if(state.stream&&state.stream.active) video.play().catch(()=>{});
+        });
+      }
+      await video.play().catch(()=>{});
+      for(const track of state.stream.getVideoTracks()){
+        track.onended=()=>{
+          setStatus('cameraStatus','カメラ: 停止','bad');
+          $('fallback').textContent='カメラが停止しました。「カメラを再取得」を押してください。';
+          $('fallback').classList.remove('hidden');
+          if(permissionRecoveryEnabled){notePermissionFailure('camera','カメラの接続が停止しました。');}
+          else{ $('startBtn').disabled=false; $('startBtn').textContent='カメラを再取得'; }
+        };
+      }
+      $('fallback').classList.add('hidden');
+      setStatus('cameraStatus','カメラ: OK','ok');
+    }catch(err){
+      $('fallback').textContent='カメラ取得不可: '+err.message;
+      $('fallback').classList.remove('hidden');
+      setStatus('cameraStatus','カメラ: 失敗','bad');
+      if(permissionRecoveryEnabled)notePermissionFailure('camera',err.name==='NotAllowedError'||err.name==='SecurityError'?'カメラへのアクセスが拒否されました。':'カメラを取得できませんでした: '+err.message);
+    }
+  }
+
+  function startGps(){
+    if(!navigator.geolocation){ setStatus('gpsStatus','GPS: 非対応','bad'); return; }
+    state.geoWatch=navigator.geolocation.watchPosition(pos=>{
+      state.location={
+        lat:pos.coords.latitude, lon:pos.coords.longitude, accuracy:pos.coords.accuracy,
+        altitude:finite(pos.coords.altitude)?pos.coords.altitude:null,
+        altitudeAccuracy:finite(pos.coords.altitudeAccuracy)?pos.coords.altitudeAccuracy:null,
+        timestamp:pos.timestamp
+      };
+      setStatus('gpsStatus','GPS: '+state.location.accuracy.toFixed(0)+'m',state.location.accuracy<=30?'ok':'warn');
+      render();
+      if(permissionRecoveryEnabled)clearPermissionFailure('gps');
+    },err=>{
+      setStatus('gpsStatus','GPS: '+err.message,'bad');
+      if(permissionRecoveryEnabled){
+        if(err.code===1){
+          const hadLocation=!!state.location;
+          state.location=null;
+          if(hadLocation)render();
+          notePermissionFailure('gps','位置情報へのアクセスが拒否されました。');
+        }else if(!state.location){
+          notePermissionFailure('gps',err.code===3?'位置情報を時間内に取得できませんでした。屋外で受信状況を確認してください。':'位置情報を取得できませんでした。端末の位置情報設定を確認してください。');
+        }
+      }
+    },{enableHighAccuracy:true,maximumAge:1000,timeout:15000});
+  }
+
+  async function startAll(){
+    try{
+      if(!window.isSecureContext) throw new Error('HTTPSで開いてください');
+      await requestPermissions();
+      if(!state.started){
+        state.headingAnchor={offset:null,count:0,locked:false,absoluteHeading:null};
+        state.headingDiagnostics.startedAtMs=performance.now();
+        state.headingDiagnostics.startedAtIso=new Date().toISOString();
+        state.headingDiagnostics.lockedAtMs=null;
+        state.headingDiagnostics.lockedAtIso=null;
+        state.headingDiagnostics.lockElapsedMs=null;
+        window.addEventListener('deviceorientation',onOrientation,true);
+        window.addEventListener('deviceorientationabsolute',onAbsoluteOrientation,true);
+        window.addEventListener('devicemotion',onMotion,true);
+        if(platformName()==='Android'&&$('deviceLabel').value==='iPhone1') $('deviceLabel').value='Android1';
+        state.started=true;
+      }
+      setStatus('sensorStatus','センサー: 取得中','warn');
+      await startCamera();
+      startGps();
+      $('startBtn').textContent='取得中';
+      $('startBtn').disabled=true;
+    }catch(err){
+      if(permissionRecoveryEnabled){
+        setStatus('sensorStatus','センサー: 失敗','bad');
+        notePermissionFailure('start','開始できませんでした: '+err.message);
+      }else{
+        alert(err.message);
+        setStatus('sensorStatus','センサー: 失敗','bad');
+      }
+    }
+  }
+
+  function snapshotSample(index){
+    const stab=state.lastStability||{};
+    return {
+      sample_index:index,
+      sample_time_iso:new Date().toISOString(),
+      sample_elapsed_ms:performance.now()-state.recordStartPerf,
+      screen_angle_deg:screenDeg(),
+      gps_lat:state.location?.lat??null,
+      gps_lon:state.location?.lon??null,
+      gps_accuracy_m:state.location?.accuracy??null,
+      gps_altitude_m:state.location?.altitude??null,
+      gps_altitude_accuracy_m:state.location?.altitudeAccuracy??null,
+      webkit_compass_heading_deg:state.iosHeading,
+      webkit_compass_accuracy_deg:state.iosAccuracy,
+      platform:platformName(),
+      absolute_top_heading_deg:currentAbsoluteTopHeading(),
+      heading_anchor_locked:state.headingAnchor.locked,
+      heading_anchor_offset_deg:state.headingAnchor.offset,
+      heading_anchor_count:state.headingAnchor.count,
+      heading_convergence_started_at_iso:state.headingDiagnostics.startedAtIso,
+      heading_convergence_locked_at_iso:state.headingDiagnostics.lockedAtIso,
+      heading_convergence_time_ms:state.headingDiagnostics.lockElapsedMs,
+      heading_reset_count:state.headingDiagnostics.resetCount,
+      heading_last_reset_at_iso:state.headingDiagnostics.lastResetAtIso,
+      ios_heading_corrected_before_wmm_deg:state.baseHeading,
+      camera_heading_before_wmm_deg:state.baseHeading,
+      wmm_declination_deg:state.wmmDeclination,
+      wmm_model:state.wmmModel,
+      ios_heading_corrected_deg:state.primaryHeading,
+      ios_heading_flip_active:state.flip.active,
+      ios_heading_toggle_count:state.flip.toggleCount,
+      ios_heading_recovery_count:state.flip.recoveryCount,
+      ios_heading_last_jump_deg:state.flip.lastJump,
+      ios_heading_last_jump_elevation_deg:state.flip.lastJumpElevation,
+      ios_heading_last_recovery_reason:state.flip.lastRecoveryReason,
+      orientation_alpha_deg:state.a,
+      orientation_beta_deg:state.b,
+      orientation_gamma_deg:state.g,
+      beta_elevation_360_deg:state.displayElevation360,
+      elevation_display_360_deg:state.displayElevation360,
+      canonical_elevation_deg:state.cameraElevation,
+      camera3d_raw_heading_deg:state.camera3d?.rawHeading??null,
+      phone_elevation_deg:state.displayElevation360,
+      camera3d_optical_elevation_deg:state.camera3d?.elevation??null,
+      camera3d_horizontal_strength:state.camera3d?.horizontal??null,
+      accel_x:state.ax,accel_y:state.ay,accel_z:state.az,
+      accel_gravity_x:state.agx,accel_gravity_y:state.agy,accel_gravity_z:state.agz,
+      rotation_alpha_deg_s:state.ra,rotation_beta_deg_s:state.rb,rotation_gamma_deg_s:state.rg,
+      readiness_heading_sd_deg:stab.headingSd,
+      readiness_max_rotation_deg_s:stab.maxRot,
+      readiness_ok:stab.held===true
+    };
+  }
+
+  function sampleQuality(sample){
+    const rot=Math.max(...[sample.rotation_alpha_deg_s,sample.rotation_beta_deg_s,sample.rotation_gamma_deg_s].filter(finite).map(Math.abs),0);
+    if(rot>RECORD_ROT_ABORT)return {ok:false,hard:true,reason:`回転速度が大きすぎます (${rot.toFixed(1)}°/s)`};
+    if(!finite(sample.ios_heading_corrected_deg)||!finite(sample.canonical_elevation_deg))return {ok:false,hard:false,reason:'方位またはcanonical高度角を取得できません'};
+    if(finite(sample.readiness_heading_sd_deg)&&sample.readiness_heading_sd_deg>RECORD_HEADING_SD_MAX)return {ok:false,hard:false,reason:`方位SDが増大 (${sample.readiness_heading_sd_deg.toFixed(1)}°)`};
+    if(finite(sample.readiness_max_rotation_deg_s)&&sample.readiness_max_rotation_deg_s>RECORD_ROT_MAX)return {ok:false,hard:false,reason:`端末が動いています (${sample.readiness_max_rotation_deg_s.toFixed(1)}°/s)`};
+    return {ok:true,hard:false,reason:''};
+  }
+
+  function julianDay(date){ return date.getTime()/86400000 + 2440587.5; }
+  function sunPosition(date,latDeg,lonDeg){
+    const jd=julianDay(date), T=(jd-2451545.0)/36525;
+    let L0=norm(280.46646 + T*(36000.76983 + 0.0003032*T));
+    const M=norm(357.52911 + T*(35999.05029 - 0.0001537*T));
+    const e=0.016708634 - T*(0.000042037 + 0.0000001267*T);
+    const Mr=M*rad;
+    const C=Math.sin(Mr)*(1.914602-T*(0.004817+0.000014*T))
+      +Math.sin(2*Mr)*(0.019993-0.000101*T)+Math.sin(3*Mr)*0.000289;
+    const trueLong=L0+C;
+    const omega=125.04-1934.136*T;
+    const lambda=trueLong-0.00569-0.00478*Math.sin(omega*rad);
+    const eps0=23+(26+(21.448-T*(46.815+T*(0.00059-T*0.001813)))/60)/60;
+    const eps=eps0+0.00256*Math.cos(omega*rad);
+    const dec=Math.asin(Math.sin(eps*rad)*Math.sin(lambda*rad));
+    const y=Math.tan((eps*rad)/2)**2;
+    const eq=4*deg*(y*Math.sin(2*L0*rad)-2*e*Math.sin(Mr)+4*e*y*Math.sin(Mr)*Math.cos(2*L0*rad)-0.5*y*y*Math.sin(4*L0*rad)-1.25*e*e*Math.sin(2*Mr));
+    const utcMin=date.getUTCHours()*60+date.getUTCMinutes()+date.getUTCSeconds()/60+date.getUTCMilliseconds()/60000;
+    let tst=(utcMin+eq+4*lonDeg)%1440; if(tst<0)tst+=1440;
+    let ha=tst/4-180; if(ha<-180)ha+=360;
+    const lat=latDeg*rad, har=ha*rad;
+    const cosZ=Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(har);
+    const zen=Math.acos(Math.max(-1,Math.min(1,cosZ)));
+    const elev=90-zen*deg;
+    const az=norm(Math.atan2(Math.sin(har),Math.cos(har)*Math.sin(lat)-Math.tan(dec)*Math.cos(lat))*deg+180);
+    return {azimuth:az,elevation:elev};
+  }
+  function angularDistance(az1,el1,az2,el2){
+    const a1=az1*rad,e1=el1*rad,a2=az2*rad,e2=el2*rad;
+    const c=Math.sin(e1)*Math.sin(e2)+Math.cos(e1)*Math.cos(e2)*Math.cos(a1-a2);
+    return Math.acos(Math.max(-1,Math.min(1,c)))*deg;
+  }
+  function estimateTime(obsAz,obsEl,when,lat,lon){
+    if(!finite(obsAz)||!finite(obsEl)||obsEl<-90||obsEl>90) return null;
+    const y=when.getFullYear(),m=when.getMonth(),d=when.getDate();
+    const acceptable=s=>{
+      const azError=Math.abs(cd(obsAz,s.azimuth));
+      const elError=Math.abs(obsEl-s.elevation);
+      return azError<=ESTIMATION_MAX_AZ_ERROR_DEG&&elError<=ESTIMATION_MAX_EL_ERROR_DEG;
+    };
+    let best=null;
+    for(let minute=0; minute<1440; minute++){
+      const t=new Date(y,m,d,0,minute,0,0);
+      const s=sunPosition(t,lat,lon);
+      if(s.elevation<-8||!acceptable(s)) continue;
+      const dist=angularDistance(obsAz,obsEl,s.azimuth,s.elevation);
+      if(!best||dist<best.dist) best={time:t,sun:s,dist};
+    }
+    if(!best) return null;
+    let fine=best;
+    for(let sec=-90;sec<=90;sec++){
+      const t=new Date(best.time.getTime()+sec*1000);
+      const s=sunPosition(t,lat,lon);
+      if(!acceptable(s)) continue;
+      const dist=angularDistance(obsAz,obsEl,s.azimuth,s.elevation);
+      if(dist<fine.dist) fine={time:t,sun:s,dist};
+    }
+    return fine.dist<=ESTIMATION_MAX_RESIDUAL_DEG?fine:null;
+  }
+  function signedMinuteError(estimated,actual){ return (estimated.getTime()-actual.getTime())/60000; }
+
+  async function openDb(){
+    return new Promise((resolve,reject)=>{
+      const req=indexedDB.open(DB_NAME,1);
+      req.onupgradeneeded=()=>{ const db=req.result; if(!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE,{keyPath:'session_id'}); };
+      req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error);
+    });
+  }
+  async function saveSession(session){
+    const db=await openDb();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE,'readwrite'); tx.objectStore(STORE).put(session);
+      tx.oncomplete=resolve; tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error||new Error('保存トランザクション中断'));
+    });
+    db.close();
+  }
+  async function getSessions(){
+    const db=await openDb();
+    try{
+      const result=await new Promise((resolve,reject)=>{
+        const tx=db.transaction(STORE,'readonly');
+        let rows=[];
+        tx.oncomplete=()=>resolve(rows);
+        tx.onerror=()=>reject(tx.error||new Error('保存履歴の読み込み失敗'));
+        tx.onabort=()=>reject(tx.error||new Error('保存履歴の読み込み中断'));
+        const req=tx.objectStore(STORE).getAll();
+        req.onsuccess=()=>{rows=req.result||[];};
+        req.onerror=()=>reject(req.error||new Error('保存履歴の読み込み失敗'));
+      });
+      return result.sort((a,b)=>String(b.created_at??'').localeCompare(String(a.created_at??'')));
+    }finally{db.close();}
+  }
+  async function clearSessions(){
+    const db=await openDb();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE,'readwrite'); tx.objectStore(STORE).clear(); tx.oncomplete=resolve; tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error||new Error('削除トランザクション中断'));
+    }); db.close();
+  }
+
+  function magneticClass(azError){
+    const a=Math.abs(azError);
+    return a<5?'低':a<10?'注意':'強';
+  }
+
+  function rowForCsv(session,sample){
+    const r=session.result||{};
+    const a=session.actual_sun||{};
+    const q=session.quality||{};
+    return {
+      session_id:session.session_id,device_label:session.device_label,measurement_condition_id:session.condition_id,
+      created_at:session.created_at,measurement_valid:q.valid!==false,measurement_invalid_reason:q.reason||'',measurement_ready_ratio:q.ready_ratio??null,measurement_quality_sample_count:q.sample_count??null,...sample,
+      mvp_observed_azimuth_deg:session.summary.heading_mean_deg,
+      mvp_observed_elevation_deg:session.summary.elevation_mean_deg,
+      mvp_heading_circular_sd_deg:session.summary.heading_sd_deg,
+      mvp_elevation_sd_deg:session.summary.elevation_sd_deg,
+      mvp_sample_count:session.summary.sample_count,
+      mvp_estimated_time_iso:r.estimated_time_iso??null,
+      mvp_actual_time_iso:r.actual_time_iso??null,
+      mvp_time_error_min:r.time_error_min??null,
+      mvp_predicted_sun_azimuth_deg:r.predicted_sun_azimuth_deg??null,
+      mvp_predicted_sun_elevation_deg:r.predicted_sun_elevation_deg??null,
+      mvp_angular_residual_deg:r.angular_residual_deg??null,
+      actual_sun_azimuth_deg:a.azimuth??null,
+      actual_sun_elevation_deg:a.elevation??null,
+      observation_azimuth_error_deg:session.sensor_validation?.azimuth_error_deg??null,
+      observation_elevation_error_deg:session.sensor_validation?.elevation_error_deg??null,
+      magnetic_effect_candidate:session.sensor_validation?magneticClass(session.sensor_validation.azimuth_error_deg):null
+    };
+  }
+  function csvText(sessions){
+    const rows=sessions.flatMap(s=>s.samples.map(x=>rowForCsv(s,x)));
+    if(!rows.length) return '';
+    const keys=Object.keys(rows[0]);
+    const esc=v=>{ if(v===null||v===undefined)return ''; const s=String(v); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; };
+    return keys.join(',')+'\n'+rows.map(r=>keys.map(k=>esc(r[k])).join(',')).join('\n');
+  }
+  function download(name,text){
+    const blob=new Blob([text],{type:'text/csv;charset=utf-8'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a'); a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+
+  async function record(){
+    if(state.recording || state.finishInProgress || state.pendingSession || state.savingResult || state.deletingHistory || window.__solarwatchRecoveryReady!==true || !state.headingAnchor.locked || !state.location || !finite(state.location.accuracy) || state.location.accuracy>MAX_GPS_ACCURACY){render();return;}
+    // render() がボタンを有効化した時点の安定判定を使用する。
+    // クリック直後に updateStability() を再実行すると、iPhoneのイベント間隔次第で
+    // 一瞬だけ held=false になり、押せるのに測定が始まらないことがあった。
+    const stab=state.lastStability||{};
+    const sensorOk=finite(state.primaryHeading) && finite(state.cameraElevation);
+    if(!state.location||!sensorOk){
+      alert('GPS・方位・高度角の取得が完了してから測定してください。');
+      return;
+    }
+    manualSave.biasEnabled=$('biasMode')?.checked===true;
+    const generation=++state.recordGeneration;
+    $('cancelStatus').textContent='';
+    state.recording=true; state.samples=[]; state.recordStartPerf=performance.now();
+    state.recordUnstableSince=null; state.recordAbortReason=null; state.finishInProgress=false;
+    $('recordBtn').disabled=true;
+    $('recordingBox').classList.remove('hidden');
+    $('resultCard').classList.add('hidden');
+    $('bar').style.width='0%';
+    $('recordingText').textContent='測定開始… 0.0 / 10.0 秒';
+    syncCancelControl();
+    syncHistoryControls();
+    let index=0;
+    state.sampleTimer=setInterval(()=>{
+      if(!state.recording||state.finishInProgress||generation!==state.recordGeneration)return;
+      const elapsed=performance.now()-state.recordStartPerf;
+      const sample=snapshotSample(index++);
+      state.samples.push(sample);
+      // 安定性は診断用として記録するだけで、測定を中断しない。
+      // 手持ち測定では多少の揺れが自然なので、必ず10秒間サンプリングを続ける。
+      $('bar').style.width=Math.min(100,elapsed/RECORD_MS*100)+'%';
+      $('recordingText').textContent=(elapsed/1000).toFixed(1)+' / 10.0 秒　'+state.samples.length+' samples';
+      if(elapsed>=RECORD_MS) finishRecord(false);
+    },SAMPLE_MS);
+  }
+
+  async function finishRecord(aborted=false){
+    if(!state.recording||state.finishInProgress)return;
+    state.finishInProgress=true;
+    syncCancelControl();
+    if(state.sampleTimer){ clearInterval(state.sampleTimer); state.sampleTimer=null; }
+    state.recording=false;
+    const actual=new Date();
+    const estimationSamples=motionStableSubset(state.samples);
+    const headings=estimationSamples.map(s=>s.ios_heading_corrected_deg).filter(finite);
+    const elevations=estimationSamples.map(s=>s.canonical_elevation_deg).filter(finite);
+    const hs=circularStats(headings), es=meanSd(elevations);
+    const loc=state.location;
+    const readyCount=state.samples.filter(s=>s.readiness_ok).length;
+    const readyRatio=state.samples.length?readyCount/state.samples.length:0;
+    const reasons=[];
+    // 安定性は参考値として保存するだけで、無効判定には使わない。
+    if(state.samples.length<MIN_SAMPLE_COUNT)reasons.push(`サンプル不足 ${state.samples.length}/${MIN_SAMPLE_COUNT}`);
+    if(!finite(hs.mean)||!finite(es.mean))reasons.push('方位または高度角の平均を算出できません');
+    if(!loc)reasons.push('GPS位置を取得できません');
+    const est=(loc&&finite(hs.mean)&&finite(es.mean))?estimateTime(hs.mean,es.mean,actual,loc.lat,loc.lon):null;
+    if(loc&&finite(hs.mean)&&finite(es.mean)&&!est) reasons.push('観測方位・高度が当日の太陽軌道と許容範囲内で一致しません');
+    if(state.recordAbortReason) reasons.push(state.recordAbortReason);
+    const valid=reasons.length===0;
+    const actualSun=loc?sunPosition(actual,loc.lat,loc.lon):null;
+    const sessionId=`${$('deviceLabel').value||'iPhone'}_${$('conditionId').value||'I1'}_${new Date().toISOString().replace(/[:.]/g,'-')}`;
+    const result=est?{
+      estimated_time_iso:est.time.toISOString(),actual_time_iso:actual.toISOString(),
+      time_error_min:signedMinuteError(est.time,actual),
+      predicted_sun_azimuth_deg:est.sun.azimuth,predicted_sun_elevation_deg:est.sun.elevation,
+      angular_residual_deg:est.dist
+    }:null;
+    const validation=(actualSun&&finite(hs.mean)&&finite(es.mean))?{
+      azimuth_error_deg:cd(hs.mean,actualSun.azimuth),
+      elevation_error_deg:es.mean-actualSun.elevation
+    }:null;
+    const session={
+      session_id:sessionId,created_at:new Date().toISOString(),
+      device_label:$('deviceLabel').value||'iPhone',condition_id:$('conditionId').value||'I1',
+      location:loc,quality:{valid,reason:reasons.join(' / '),ready_ratio:readyRatio,sample_count:state.samples.length,estimation_sample_count:estimationSamples.length,heading_sd_deg:hs.sd,elevation_sd_deg:es.sd,stability_advisory_only:true},
+      summary:{heading_mean_deg:hs.mean,heading_sd_deg:hs.sd,elevation_mean_deg:es.mean,elevation_sd_deg:es.sd,sample_count:state.samples.length,estimation_sample_count:estimationSamples.length,elevation_coordinate:'canonical_-90_to_90'},
+      result,actual_sun:actualSun,sensor_validation:validation,samples:state.samples
+    };
+    if(U.run){Object.assign(session,uMeta(U.run));session.quality.stability_advisory_only=U.run.kind!=='normal';}
+    manualSave.biasEnabled=manualSave.biasEnabled&&session.quality.valid;
+    let preview=session;state.saveNotice='';
+    try{
+      if(manualSave.prepare)preview=await manualSave.prepare(session,manualSave.biasEnabled);
+      else if(manualSave.biasEnabled)throw new Error('磁気バイアス推定モジュール未接続');
+    }catch(e){state.saveNotice='磁気バイアス推定に失敗しました。未保存の1回観測結果を表示しています: '+String(e?.message||e);}
+    state.latestSession=preview;state.pendingSession=preview;
+    showResult(preview);manualSave.show?.(preview);if(U.run)uResultLabel(preview);updateSaveControls();
+    $('recordingBox').classList.add('hidden');
+    state.finishInProgress=false;
+    render();
+  }
+
+  function showResult(s){
+    const r=s.result,v=s.sensor_validation,q=s.quality||{valid:true,reason:'',ready_ratio:null};
+    $('resultCard').classList.remove('hidden');
+    $('qualityValue').textContent=q.valid?'有効':'無効';
+    $('qualityValue').style.color=q.valid?'var(--ok)':'var(--bad)';
+    $('estimatedTime').textContent=r?new Date(r.estimated_time_iso).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'--';
+    $('timeError').textContent=r?(r.time_error_min>=0?'+':'')+r.time_error_min.toFixed(1)+'分':'--';
+    $('obsHeading').textContent=fmt(s.summary.heading_mean_deg);
+    $('obsElevation').textContent=fmt(s.summary.elevation_mean_deg);
+    $('headingSd').textContent=fmt(s.summary.heading_sd_deg);
+    $('elevationSd').textContent=fmt(s.summary.elevation_sd_deg);
+    $('readyRatio').textContent=finite(q.ready_ratio)?(q.ready_ratio*100).toFixed(0)+'%':'--';
+    $('residual').textContent=r?fmt(r.angular_residual_deg):'--';
+    $('resultGps').textContent=s.location?s.location.accuracy.toFixed(1)+' m':'--';
+    $('actualAzError').textContent=v?((v.azimuth_error_deg>=0?'+':'')+v.azimuth_error_deg.toFixed(1)+'°'):'--';
+    $('actualElError').textContent=v?((v.elevation_error_deg>=0?'+':'')+v.elevation_error_deg.toFixed(1)+'°'):'--';
+    $('magneticAssessment').textContent=v?`${magneticClass(v.azimuth_error_deg)} (${v.azimuth_error_deg>=0?'+':''}${v.azimuth_error_deg.toFixed(1)}°)`:'--';
+    const detail=$('resultDetail');
+    detail.classList.toggle('badNotice',!q.valid);
+    if(!q.valid&&r) detail.textContent='品質条件に注意があります: '+(q.reason||'品質条件を満たしませんでした')+'。推定時刻と端末時刻との差は参考値として表示しています。';
+    else if(!q.valid) detail.textContent='無効測定です（未保存）。理由: '+(q.reason||'品質条件を満たしませんでした')+'。推定に必要な値が不足しています。';
+    else if(r) detail.textContent=`推定太陽 方位 ${r.predicted_sun_azimuth_deg.toFixed(1)}° / 高度 ${r.predicted_sun_elevation_deg.toFixed(1)}°。実時刻の太陽 方位 ${s.actual_sun.azimuth.toFixed(1)}° / 高度 ${s.actual_sun.elevation.toFixed(1)}°。磁気影響候補は検証用端末時刻との比較で判定しています。`;
+    else detail.textContent='方位・高度・GPSのいずれかが不足し、時刻を推定できませんでした。';
+    $('resultCard').scrollIntoView({behavior:'smooth',block:'start'});
+  }
+
+
+  function historyBlocked(){
+    return !!(state.deletingHistory||state.pendingSession||state.savingResult||state.recording||state.finishInProgress);
+  }
+  function selectedCsvEscape(v){if(v===null||v===undefined)return '';const s=String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
+  function selectedCsvText(sessions){
+    const rows=sessions.flatMap(s=>(s.samples||[]).map(sample=>({session_id:s.session_id,device_label:s.device_label,measurement_condition_id:s.condition_id,created_at:s.created_at,observation_time_iso:s.observation_time_iso??null,magnetic_bias_mode:s.magnetic_bias_mode===true,measurement_valid:s.quality?.valid!==false,measurement_invalid_reason:s.quality?.reason||'',...sample,mvp_observed_azimuth_deg:s.summary?.heading_mean_deg??null,mvp_observed_elevation_deg:s.summary?.elevation_mean_deg??null,mvp_heading_circular_sd_deg:s.summary?.heading_sd_deg??null,mvp_elevation_sd_deg:s.summary?.elevation_sd_deg??null,mvp_sample_count:s.summary?.sample_count??null,mvp_estimated_time_iso:s.result?.estimated_time_iso??null,mvp_actual_time_iso:s.result?.actual_time_iso??null,mvp_time_error_min:s.result?.time_error_min??null,mvp_predicted_sun_azimuth_deg:s.result?.predicted_sun_azimuth_deg??null,mvp_predicted_sun_elevation_deg:s.result?.predicted_sun_elevation_deg??null,mvp_angular_residual_deg:s.result?.angular_residual_deg??null,estimation_method:s.result?.estimation_method??(s.magnetic_bias_mode?'magnetic_bias_multi_observation':'single_observation'),bias_estimation_status:s.bias_estimation?.status??null,bias_estimation_confidence:s.bias_estimation?.confidence??null,bias_observation_count:s.bias_estimation?.observation_count??null,bias_observation_span_min:s.bias_estimation?.observation_span_min??null,estimated_magnetic_bias_deg:s.bias_estimation?.magnetic_bias_deg??null,bias_clock_offset_min:s.bias_estimation?.clock_offset_min??null,bias_residual_rms_deg:s.bias_estimation?.residual_rms_deg??null,bias_azimuth_rms_deg:s.bias_estimation?.azimuth_rms_deg??null,bias_elevation_rms_deg:s.bias_estimation?.elevation_rms_deg??null,bias_corrected_observed_azimuth_deg:s.bias_estimation?.current_corrected_heading_deg??null})));
+    if(!rows.length)return '';const keys=[...new Set(rows.flatMap(r=>Object.keys(r)))];return keys.join(',')+'\n'+rows.map(r=>keys.map(k=>selectedCsvEscape(r[k])).join(',')).join('\n');
+  }
+
+  function selectedHistoryRows(){
+    if(state.historyReadState!=='ready')return [];
+    return state.historyRows.filter(s=>state.historySelected.has(s.session_id));
+  }
+  function syncHistorySelection(){
+    const ready=state.historyReadState==='ready',blocked=historyBlocked()||state.historySharing||!ready;
+    const n=selectedHistoryRows().length,total=ready?state.historyRows.length:0;
+    $('selectedHistoryCount').textContent=ready?'選択 '+n+'件 / 保存 '+total+'件':'選択 —（履歴未確定）';
+    $('historySelectAll').disabled=blocked||!total||n===total;
+    $('historyDeselectAll').disabled=blocked||!n;
+    $('historyShareSelected').disabled=blocked||!n;
+    $('historyDownloadSelected').disabled=blocked||!n;
+    for(const c of $('history').querySelectorAll('input[data-history-select]')){
+      c.checked=state.historySelected.has(c.dataset.historySelect);
+      c.disabled=blocked;
+    }
+  }
+  function setAllHistorySelection(value){
+    if(historyBlocked()||state.historySharing||state.historyReadState!=='ready')return;
+    state.historySelected=new Set(value?state.historyRows.map(s=>s.session_id):[]);
+    $('historyShareStatus').textContent='';
+    syncHistorySelection();
+  }
+  function selectedExportRows(){
+    if(historyBlocked()||state.historySharing||state.historyReadState!=='ready')return [];
+    const rows=selectedHistoryRows();
+    if(rows.some(s=>!Array.isArray(s.samples)||!s.samples.length))throw new Error('選択内にサンプルのないデータがあります。対象を確認してください。');
+    return rows;
+  }
+  function downloadSelectedHistory(){
+    try{
+      const rows=selectedExportRows();if(!rows.length)return;
+      const text=selectedCsvText(rows);if(!text)throw new Error('CSVデータがありません。');
+      download('solarwatch_selected_'+rows.length+'.csv',text);
+      $('historyShareStatus').textContent='結合CSVの保存を開始しました。保存先を確認してください。';
+    }catch(e){$('historyShareStatus').textContent='CSVを作成できません: '+String(e?.message||e);}
+  }
+  async function shareSelectedHistory(){
+    let begun=false;
+    try{
+      const rows=selectedExportRows();if(!rows.length)return;
+      if(typeof File!=='function'||typeof navigator.share!=='function'){
+        $('historyShareStatus').textContent='ファイル共有に非対応です。結合CSVを保存してください。';return;
+      }
+      const files=rows.map((s,i)=>new File([selectedCsvText([s])],String(i+1).padStart(3,'0')+'_'+String(s.session_id).replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,160)+'.csv',{type:'text/csv'}));
+      const payload={files};
+      if(typeof navigator.canShare==='function'&&!navigator.canShare(payload)){
+        $('historyShareStatus').textContent='この件数・形式では共有できません。件数を減らすか結合CSVを保存してください。';return;
+      }
+      state.historySharing=true;begun=true;syncHistorySelection();
+      $('historyShareStatus').textContent='共有画面で送信先を選択してください。';
+      await navigator.share(payload);
+      $('historyShareStatus').textContent='共有処理が終了しました。';
+    }catch(e){
+      $('historyShareStatus').textContent=e?.name==='AbortError'?'共有をキャンセルしました。':'共有できませんでした。結合CSVの保存も利用できます: '+String(e?.message||e);
+    }finally{if(begun){state.historySharing=false;syncHistorySelection();}}
+  }
+
+  function syncHistoryControls(){
+    const blocked=historyBlocked(),loading=state.historyReadState==='loading',available=state.historyReadState==='ready'&&state.historyCount>0;
+    $('historyFieldset').disabled=blocked||!available;
+    $('clearBtn').disabled=blocked||!available;
+    $('downloadAllBtn').disabled=!available;
+    $('historyRefreshBtn').disabled=blocked||loading;
+    syncHistorySelection();
+  }
+  async function deleteSavedSession(id){
+    const db=await openDb();
+    try{
+      await new Promise((resolve,reject)=>{
+        const tx=db.transaction(STORE,'readwrite');
+        tx.oncomplete=resolve;
+        tx.onerror=()=>reject(tx.error||new Error('削除に失敗しました'));
+        tx.onabort=()=>reject(tx.error||new Error('削除トランザクション中断'));
+        tx.objectStore(STORE).delete(id);
+      });
+    }finally{db.close();}
+  }
+  async function removeHistoryEntry(session=null){
+    if(historyBlocked()||state.historyReadState!=='ready'||!state.historyCount)return;
+    const prompt=session
+      ?'この測定データだけを削除しますか？\n削除を確定すると元に戻せません。\n'+new Date(session.created_at).toLocaleString()+' / '+session.device_label+' / '+session.condition_id
+      :'保存済みセッションをすべて削除しますか？\n削除を確定すると元に戻せません。';
+    if(!confirm(prompt))return;
+    state.deletingHistory=true;
+    $('historyStatus').textContent='削除中…';
+    syncHistoryControls();render();
+    try{
+      if(session)await deleteSavedSession(session.session_id);
+      else await clearSessions();
+      if(!session||state.latestSession?.session_id===session.session_id){
+        state.latestSession=null;
+        $('resultCard').classList.add('hidden');
+      }
+      $('historyStatus').textContent=session?'選択した測定データを削除しました。':'保存済みデータをすべて削除しました。';
+      try{await renderHistory();await manualSave.refresh?.();}
+      catch(e){$('historyStatus').textContent='削除済みですが履歴表示の更新に失敗しました。再読み込みしてください。';}
+    }catch(e){
+      $('historyStatus').textContent='削除できませんでした: '+String(e?.message||e);
+    }finally{
+      state.deletingHistory=false;
+      syncHistoryControls();render();
+    }
+  }
+  async function renderHistory(){
+    const revision=++state.historyRevision;
+    state.historyReadState='loading';state.historyCount=null;
+    $('historyReadStatus').textContent='保存履歴を読み込み中…';
+    syncHistoryControls();
+    const list=$('history');
+    try{
+      const ss=await getSessions();
+      if(revision!==state.historyRevision)return;
+    state.historyRows=ss;
+    const ids=new Set(ss.map(s=>s.session_id));
+    state.historySelected=new Set([...state.historySelected].filter(id=>ids.has(id)));
+    list.replaceChildren();
+    if(!ss.length){list.textContent='このブラウザの保存済みセッションはありません。';$('historyMoreBtn').classList.add('hidden');}
+    for(const s of ss.slice(0,state.historyLimit)){
+      const r=s.result,q=s.quality||{valid:true,reason:''};
+      const resultText=q.valid?('推定 '+(r?new Date(r.estimated_time_iso).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}):'--')+' / 誤差 '+(r&&finite(r.time_error_min)?r.time_error_min.toFixed(1)+'分':'--')):('無効: '+(q.reason||'品質不足'));
+      const row=document.createElement('div');row.className='history';
+      const title=document.createElement('strong');title.textContent=(q.valid?'✅':'⚠️')+' '+s.device_label+' / '+s.condition_id+(s.measurement_mode?' / '+(U_LABELS[s.measurement_mode]||s.measurement_mode):'');
+      const detail=document.createElement('div');detail.className='muted';detail.textContent=new Date(s.created_at).toLocaleString()+' / '+resultText+' / n='+(s.summary?.sample_count??'--');
+      const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='この測定データを削除';
+      button.onclick=()=>removeHistoryEntry(s);
+      const label=document.createElement('label');label.style.cssText='display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:6px';
+      const check=document.createElement('input');check.type='checkbox';check.style.cssText='width:auto;min-width:22px;height:22px;flex-shrink:0';
+      check.dataset.historySelect=s.session_id;check.checked=state.historySelected.has(s.session_id);
+      check.onchange=()=>{if(historyBlocked()||state.historySharing||state.historyReadState!=='ready'){syncHistorySelection();return;}if(check.checked)state.historySelected.add(s.session_id);else state.historySelected.delete(s.session_id);$('historyShareStatus').textContent='';syncHistorySelection();};
+      label.append(check,title);row.append(label,detail,button);list.append(row);
+    }
+    const more=$('historyMoreBtn');
+    more.classList.toggle('hidden',ss.length<=state.historyLimit);
+    more.textContent='さらに表示（'+Math.min(state.historyLimit,ss.length)+' / '+ss.length+'件）';
+    state.historyReadState='ready';state.historyCount=ss.length;
+    $('historyReadStatus').textContent='保存 '+ss.length+'件';
+    }catch(e){
+      if(revision!==state.historyRevision)return;
+      state.historyReadState='error';state.historyCount=null;state.historyRows=[];state.historySelected.clear();
+      list.replaceChildren();list.textContent='履歴を読み込めませんでした。データが0件とは限りません。';
+      $('historyMoreBtn').classList.add('hidden');
+      $('historyReadStatus').textContent='読み込み失敗：'+String(e?.message||e);
+      throw e;
+    }finally{if(revision===state.historyRevision)syncHistoryControls();}
+  }
+
+
+
+  // 権限の拒否はブラウザのサイト設定に保存される。既存の取得・測定順序は変えず、
+  // v4/ユーザー用だけ、失敗時に手順を表示し安全なページ再初期化を選べるようにする。
+  const permissionRecoveryEnabled=/(?:^|\/)(?:iphone-field-integrated|user)\.html$/.test(location.pathname);
+  const permissionErrors=new Map();
+  let permissionStartBusy=false, permissionRecoveryShown=false, permissionRetryTimer=null, permissionDataTimer=null;
+  function permissionGuide(target){
+    return target+'のアクセス設定を確認してください。Chromeのアドレスバー左のサイト情報 → 権限（サイトの設定）で、拒否したカメラ・位置情報・モーションセンサーを許可するか「権限をリセット」してください。iPhoneやAndroid本体のブラウザ権限も確認してください。設定変更後、下のボタンでページを再読み込みし、改めて開始してください。保存済みの測定データやCookieは削除しません。';
+  }
+  function permissionRecoveryBlocked(){
+    return state.recording||state.finishInProgress||
+      ['resultCard','userSavedPanel','userMenuBackdrop'].some(id=>{const el=$(id);return el&&!el.classList.contains('hidden');});
+  }
+  function refreshPermissionRecovery(){
+    if(!permissionRecoveryEnabled||permissionStartBusy)return;
+    const button=$('startBtn');
+    let help=$('permissionRecoveryGuide');
+    if(!permissionErrors.size){
+      if(permissionRetryTimer!==null){clearTimeout(permissionRetryTimer);permissionRetryTimer=null;}
+      if(help)help.classList.add('hidden');
+      if(permissionRecoveryShown){
+        permissionRecoveryShown=false;
+        button.textContent='取得中';
+        button.disabled=true;
+        const card=button.closest('.user-permission-card');
+        if(card){card.style.removeProperty('flex-direction');card.style.removeProperty('gap');card.style.removeProperty('overflow-y');}
+      }
+      return;
+    }
+    // 結果の保存・計測・履歴閲覧を中断したり、未保存データを自動破棄しない。
+    if(permissionRecoveryBlocked()){
+      if(permissionRetryTimer===null)permissionRetryTimer=setTimeout(()=>{permissionRetryTimer=null;refreshPermissionRecovery();},500);
+      return;
+    }
+    if(!help){
+      help=document.createElement('div');
+      help.id='permissionRecoveryGuide';
+      help.className='notice';
+      help.setAttribute('role','alert');
+      help.style.cssText='margin-top:10px;max-width:420px;width:100%;line-height:1.55;font-size:14px;white-space:pre-line;overflow-wrap:anywhere;text-align:left;';
+      button.parentNode.insertBefore(help,button);
+    }
+    const card=button.closest('.user-permission-card');
+    if(card){card.style.setProperty('flex-direction','column','important');card.style.setProperty('gap','12px','important');card.style.setProperty('overflow-y','auto','important');}
+    help.textContent=[...permissionErrors.values()].join('\n\n')+'\n\n'+permissionGuide('必要な権限');
+    help.classList.remove('hidden');
+    permissionRecoveryShown=true;
+    button.disabled=false;
+    button.textContent='権限確認後に再読み込み';
+  }
+  function notePermissionFailure(key,message){
+    if(!permissionRecoveryEnabled)return;
+    permissionErrors.set(key,message);
+    refreshPermissionRecovery();
+  }
+  function clearPermissionFailure(key){
+    if(!permissionRecoveryEnabled||!permissionErrors.delete(key))return;
+    refreshPermissionRecovery();
+  }
+  function watchInitialOrientationData(){
+    if(!permissionRecoveryEnabled||!state.started||permissionDataTimer!==null||[state.a,state.b,state.g].every(finite))return;
+    // 安定判定・北基準収束は変更しない。有効な姿勢データ自体が来ない場合だけ案内する。
+    const check=()=>{
+      permissionDataTimer=null;
+      if(document.hidden){permissionDataTimer=setTimeout(check,1000);return;}
+      if([state.a,state.b,state.g].every(finite)){clearPermissionFailure('orientation-data');return;}
+      notePermissionFailure('orientation-data','有効な姿勢データがまだ届いていません。モーションセンサーの許可・ブラウザの対応状況を確認してください。通常の安定待ちとは別の状態です。');
+      permissionDataTimer=setTimeout(check,1000);
+    };
+    permissionDataTimer=setTimeout(check,15000);
+  }
+  async function startWithPermissionRecovery(){
+    if(permissionStartBusy)return;
+    if(permissionRecoveryShown){
+      if(permissionRecoveryBlocked())return;
+      // URLのクエリだけ更新して旧キャッシュを避ける。オリジンとIndexedDBは維持する。
+      const next=new URL(location.href);
+      next.searchParams.set('v','20261125-permission1');
+      if(next.href===location.href)location.reload();else location.replace(next.href);
+      return;
+    }
+    permissionStartBusy=true;
+    try{
+      // iOSのユーザー操作起点と、既存のセンサー→カメラ→GPSの順序を維持。
+      await startAll();
+      if($('gpsStatus').textContent==='GPS: 非対応')notePermissionFailure('gps','位置情報APIを利用できません。');
+      if(state.started)watchInitialOrientationData();
+    }finally{
+      permissionStartBusy=false;
+      refreshPermissionRecovery();
+    }
+  }
+
+
+  $('startBtn').disabled=true;
+  $('startBtn').onclick=null;
+  window.__solarwatchRecoveryReady=false;
+  window.__solarwatchRecoveryBridge={
+    video:$('video'),
+    protected:()=>state.recording||state.finishInProgress,
+    status:setStatus,render,
+    setReady(value){window.__solarwatchRecoveryReady=value===true;},
+    accept(kind,data){
+      if(kind==='camera'){state.stream=data;return;}
+      if(kind==='gps'){state.location=data;render();return;}
+      if(kind==='orientation'){if([data.alpha,data.beta,data.gamma].every(finite)){state.started=true;if(!finite(state.headingDiagnostics.startedAtMs))startHeadingDiagnostics();}onOrientation(data);return;}
+      if(kind==='absoluteOrientation'){onAbsoluteOrientation(data);return;}
+      if(kind==='motion')onMotion(data);
+    },
+    invalidate(kind,reason){
+      if(state.recording&&!state.recordAbortReason)state.recordAbortReason=reason;
+      if(kind==='gps')state.location=null;
+      else if(kind==='camera')state.stream=null;
+      else if(kind==='orientation'){
+        state.started=false;clearAcquiredHeading();state.headingDiagnostics.startedAtMs=null;state.headingDiagnostics.startedAtIso=null;state.headingDiagnostics.lockedAtMs=null;state.headingDiagnostics.lockedAtIso=null;state.headingDiagnostics.lockElapsedMs=null;
+      }else if(kind==='motion'){
+        state.ax=state.ay=state.az=state.agx=state.agy=state.agz=state.ra=state.rb=state.rg=null;
+        state.stableHeading=[];state.stableRotation=[];state.readySince=null;
+      }
+      render();
+    }
+  };
+  if(platformName()==='Android'&&$('deviceLabel').value==='iPhone1')$('deviceLabel').value='Android1';
+
+  $('userSavedBtn').onclick=()=>{$('history').scrollIntoView({behavior:'smooth',block:'start'});};
+
+
+  const manualSave={prepare:null,show:null,exportCurrent:null,refresh:null,biasEnabled:false};
+  window.__solarwatchIntegratedManualSave=manualSave;
+  function updateSaveControls(){
+    const pending=!!state.pendingSession;
+    $('saveResultBtn').disabled=!pending||state.savingResult;
+    $('againBtn').disabled=state.savingResult;
+    $('againBtn').textContent=pending?'保存せずに終了':'同じ条件でもう一度測る';
+    syncHistoryControls();
+    $('saveStatus').textContent=state.saveNotice||(state.savingResult?'保存中…':pending?'未保存：保存するか、保存せずに終了を選択してください。':'保存済み');
+  }
+  async function saveCurrentResult(){
+    if(!state.pendingSession||state.savingResult)return;
+    const session=state.pendingSession;
+    state.savingResult=true;state.saveNotice='保存中…';updateSaveControls();render();
+    try{
+      await saveSession(session);
+      state.pendingSession=null;state.saveNotice='保存しました。';
+    }catch(e){
+      state.saveNotice='保存できませんでした。再試行できます: '+String(e?.message||e);
+    }finally{
+      state.savingResult=false;updateSaveControls();render();
+    }
+    if(!state.pendingSession){
+      try{await renderHistory();await manualSave.refresh?.();}
+      catch(e){state.saveNotice='保存済みですが履歴の更新に失敗しました。再読み込みしてください。';updateSaveControls();}
+    }
+  }
+  function closeCurrentResult(){
+    if(state.savingResult||state.finishInProgress)return;
+    if(state.pendingSession){state.pendingSession=null;state.latestSession=null;state.saveNotice='';}
+    $('resultCard').classList.add('hidden');updateSaveControls();render();
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  $('saveResultBtn').onclick=saveCurrentResult;
+
+
+  function syncCancelControl(){
+    const active=state.recording&&!state.finishInProgress;
+    const button=$('cancelRecordBtn');
+    button.classList.toggle('hidden',!active);
+    button.disabled=!active;
+  }
+  function cancelRecord(){
+    if(!state.recording||state.finishInProgress)return;
+    state.recording=false;
+    state.recordGeneration++;
+    if(state.sampleTimer!==null){clearInterval(state.sampleTimer);state.sampleTimer=null;}
+    state.samples=[];
+    state.recordUnstableSince=null;
+    state.recordAbortReason=null;
+    state.pendingSession=null;
+    state.latestSession=null;
+    state.saveNotice='';
+    $('recordingBox').classList.add('hidden');
+    $('resultCard').classList.add('hidden');
+    $('bar').style.width='0%';
+    $('recordingText').textContent='0 / 10.0 秒';
+    $('cancelStatus').textContent='測定をキャンセルしました。データは保存していません。';
+    $('recordBtn').textContent='10秒測定 ＋ 時刻推定';
+    render();
+  }
+  $('cancelRecordBtn').onclick=cancelRecord;
+
+  $('recordBtn').onclick=record;
+  $('againBtn').onclick=closeCurrentResult;
+  $('downloadBtn').onclick=()=>{const session=state.latestSession;if(!session)return;if(manualSave.exportCurrent)manualSave.exportCurrent(session);else download(session.session_id+'.csv',csvText([session]));};
+  $('downloadAllBtn').onclick=async()=>{ const ss=await getSessions(); if(!ss.length)return alert('保存データがありません'); download('solarwatch_iphone_field_all.csv',csvText(ss)); };
+  $('historySelectAll').onclick=()=>setAllHistorySelection(true);
+  $('historyDeselectAll').onclick=()=>setAllHistorySelection(false);
+  $('historyShareSelected').onclick=()=>shareSelectedHistory();
+  $('historyDownloadSelected').onclick=()=>downloadSelectedHistory();
+  $('clearBtn').onclick=()=>removeHistoryEntry();
+  $('historyRefreshBtn').onclick=()=>{if(historyBlocked()||state.historyReadState==='loading')return;return renderHistory().catch(()=>{});};
+  $('historyMoreBtn').onclick=async()=>{if(historyBlocked()||state.historyReadState!=='ready')return;state.historyLimit+=12;try{await renderHistory();}catch(e){$('historyStatus').textContent='履歴を読み込めませんでした: '+String(e?.message||e);}};
+
+  if(window.WMM2025&&WMM2025.ready){WMM2025.ready.then(()=>render()).catch(()=>render());}
+
+  function updateHeadingDiagnosticUi(){
+    const el=$('headingConvergenceText');
+    if(!el) return;
+    const d=state.headingDiagnostics;
+    if(!finite(d.startedAtMs)){
+      el.textContent='方位収束: センサー開始待ち';
+      return;
+    }
+    if(state.headingAnchor.locked&&finite(d.lockElapsedMs)){
+      el.textContent='方位収束: '+(d.lockElapsedMs/1000).toFixed(2)+'秒 / 再初期化 '+d.resetCount+'回';
+      return;
+    }
+    const elapsed=(performance.now()-d.startedAtMs)/1000;
+    el.textContent='方位収束中（初回有効姿勢または再初期化から）: '+elapsed.toFixed(1)+'秒 / anchor '+state.headingAnchor.count+'/'+HEADING_ANCHOR_LOCK_SAMPLES+' / 再初期化 '+d.resetCount+'回';
+  }
+
+
+  function startHeadingDiagnostics(){
+    const d=state.headingDiagnostics;
+    d.startedAtMs=performance.now();d.startedAtIso=new Date().toISOString();
+    d.lockedAtMs=null;d.lockedAtIso=null;d.lockElapsedMs=null;
+  }
+  function clearAcquiredHeading(){
+    state.a=state.b=state.g=state.absAlpha=state.iosHeading=state.iosAccuracy=null;
+    state.camera3d=state.baseHeading=state.primaryHeading=state.cameraElevation=state.displayElevation360=null;
+    state.headingAnchor={offset:null,count:0,locked:false,absoluteHeading:null};
+    state.flip={active:false,prevRaw:null,lastJump:null,lastJumpElevation:null,toggleCount:0,recoveryCount:0,lastRecoveryReason:''};
+    state.stableHeading=[];state.stableRotation=[];state.readySince=null;
+    state.lastStability={ready:false,held:false,headingSd:null,maxRot:null,heldMs:0};
+  }
+  function updateAcquisitionDetails(){
+    const a=state.headingAnchor,top=topVectorFromOrientation(state.a,state.b,state.g);
+    const values={rawAbsolute:currentAbsoluteTopHeading(),anchorAbsolute:a.absoluteHeading,anchorOffset:a.offset,topHeading:top?.rawHeading,rawOptical:state.camera3d?.rawHeading,beforeWmm:state.baseHeading,declination:state.wmmDeclination,trueHeading:state.primaryHeading,canonicalElevation:state.cameraElevation,alpha:state.a,beta:state.b,gamma:state.g,absoluteAlpha:state.absAlpha};
+    for(const [id,value] of Object.entries(values)){const el=$('diag_'+id);if(el)el.textContent=fmt(value,2);}
+    $('diag_anchorCount').textContent=a.count+'/'+HEADING_ANCHOR_LOCK_SAMPLES+(a.locked?' LOCK':'');
+    $('resetHeadingBtn').disabled=!state.started||state.recording||state.finishInProgress;
+  }
+
+  function resetHeadingOnly(){
+    if(!state.started||state.recording||state.finishInProgress) return;
+    clearAcquiredHeading();
+    state.headingDiagnostics.resetCount++;
+    state.headingDiagnostics.lastResetAtIso=new Date().toISOString();
+    startHeadingDiagnostics();
+    setStatus('sensorStatus','センサー: 方位再初期化','warn');
+    updateHeadingDiagnosticUi();
+    render();
+  }
+
+  const resetHeadingBtn=$('resetHeadingBtn');
+  if(resetHeadingBtn) resetHeadingBtn.addEventListener('click',resetHeadingOnly);
+
+
+  // Unified mode controller: use the existing f lifecycle and one acquisition adapter.
+  const U_VERSION='0.1.0';
+  const U_LABELS={normal:'通常測定',integrated:'統合検証',sensor:'センサー単独検証',threeD:'3D方位診断',staged:'段階測定',permission:'権限診断',demo:'デモ測定',detail:'詳細表示',bias:'磁気バイアス推定'};
+  const U_KEYS=Object.keys(U_LABELS);
+  const U={features:{},run:null,normalHeading:[],normalRotation:[],normalSince:null,normal:{held:false,headingSd:null,maxRot:null},stage:null,stageJob:null,stageTimer:null,stageText:'未確定'};
+  const uFlag=k=>$(k==='bias'?'biasMode':'u_'+k);
+  const uFlags=()=>Object.fromEntries(U_KEYS.map(k=>[k,uFlag(k).checked===true]));
+  const uBusy=()=>!!(state.recording||state.finishInProgress||state.pendingSession||state.savingResult||state.deletingHistory||state.historySharing||U.stageJob);
+  const uReady=k=>U.features[k]?.status==='ready'&&(k!=='camera'||U.features[k]?.measurementReady===true);
+  function uAllow(k,f=uFlags()){return !!(f.normal||f.integrated||f.staged||f.permission||((f.sensor||f.threeD)&&['orientation','motion'].includes(k)));}
+  function uSensors(){return uReady('orientation')&&uReady('motion')&&[state.a,state.b,state.g].every(finite);}
+  function uSolar(){return !!(state.started&&window.__solarwatchRecoveryReady===true&&state.headingAnchor.locked&&state.location&&finite(state.location.accuracy)&&state.location.accuracy<=MAX_GPS_ACCURACY&&finite(state.primaryHeading)&&finite(state.cameraElevation)&&Math.abs(state.cameraElevation)<=90);}
+  function uCan(k,f=uFlags()){
+    if(uBusy()||!f[k])return false;
+    if(k==='demo')return true;
+    if(k==='sensor')return uSensors();
+    if(k==='normal')return uSolar()&&U.normal.held;
+    if(k==='integrated')return uSolar();
+    if(k==='staged')return uSolar()&&!!U.stage;
+    return false;
+  }
+  function uClearNormal(){U.normalHeading=[];U.normalRotation=[];U.normalSince=null;U.normal={held:false,headingSd:null,maxRot:null};}
+  function uUpdateNormal(){
+    const now=performance.now();U.normalHeading=U.normalHeading.filter(x=>now-x.t<=800);U.normalRotation=U.normalRotation.filter(x=>now-x.t<=800);
+    if(finite(state.primaryHeading))U.normalHeading.push({t:now,v:state.primaryHeading});
+    const rot=Math.max(...[state.ra,state.rb,state.rg].filter(finite).map(Math.abs),0);U.normalRotation.push({t:now,v:rot});
+    const hs=circularStats(U.normalHeading.map(x=>x.v)),maxRot=Math.max(...U.normalRotation.map(x=>x.v),0),coverage=U.normalHeading.length>1?now-U.normalHeading[0].t:0;
+    const ready=coverage>=350&&finite(hs.sd)&&hs.sd<=8&&maxRot<=35&&finite(state.cameraElevation);
+    if(ready){if(U.normalSince===null)U.normalSince=now;}else U.normalSince=null;
+    const heldMs=U.normalSince===null?0:now-U.normalSince;U.normal={ready,held:ready&&heldMs>=500,headingSd:hs.sd,maxRot,heldMs};
+  }
+  function uRun(k){
+    const enabled=uFlags(),real=['normal','integrated','staged'].includes(k),confirmed=$('u_sun').checked;
+    return {kind:k,enabled:{...enabled},source:k==='demo'?'synthetic_demo':k==='sensor'?'sensor_diagnostic':confirmed?'direct_sun_confirmed':'camera_aim_unconfirmed',bias:real&&confirmed&&enabled.bias,stage:k==='staged'&&U.stage?{...U.stage}:null,device:$('deviceLabel').value||'iPhone',condition:$('conditionId').value||'I1'};
+  }
+  function uMeta(r){
+    return {app_version:U_VERSION,measurement_mode:r.kind,input_source:r.source,enabled_modes:JSON.stringify(r.enabled),applied_stability_policy:r.kind==='normal'?'user_required_800_350_8_35_500':r.kind==='sensor'||r.kind==='demo'?'not_applicable':'field_advisory_2500_15_5_20_800',magnetic_bias_requested:r.enabled.bias,magnetic_bias_eligible:r.bias,staged_heading_deg:r.stage?.heading??null,staged_heading_count:r.stage?.count??null,staged_heading_sd_deg:r.stage?.sd??null,staged_heading_time_iso:r.stage?.time??null,staged_heading_source:r.stage?'OS_top_heading_not_WMM_corrected':null};
+  }
+  function uAnnotate(s,r){
+    if(!r)return s;
+    const n=U.normal,field=state.lastStability;
+    return {...s,...uMeta(r),legacy_alpha_heading_deg:finite(s.orientation_alpha_deg)?norm(360-s.orientation_alpha_deg):null,top3d_raw_heading_deg:topVectorFromOrientation(state.a,state.b,state.g)?.rawHeading??null,field_readiness_ok:field.held===true,normal_readiness_ok:n.held===true,normal_readiness_heading_sd_deg:n.headingSd,normal_readiness_max_rotation_deg_s:n.maxRot,readiness_ok:r.kind==='normal'?n.held===true:s.readiness_ok,readiness_heading_sd_deg:r.kind==='normal'?n.headingSd:s.readiness_heading_sd_deg,readiness_max_rotation_deg_s:r.kind==='normal'?n.maxRot:s.readiness_max_rotation_deg_s,staged_live_os_heading_delta_deg:r.stage&&finite(s.absolute_top_heading_deg)?cd(s.absolute_top_heading_deg,r.stage.heading):null};
+  }
+  function uStageHeading(){
+    const tilt=betaElevation360(),top=topVectorFromOrientation(state.a,state.b,state.g),h=currentAbsoluteTopHeading();
+    return uReady('orientation')&&finite(tilt)&&Math.min(tilt,360-tilt)<=HEADING_ANCHOR_MAX_TILT_DEG&&top&&top.horizontal>=HEADING_ANCHOR_MIN_HORIZONTAL&&finite(h)?h:null;
+  }
+  function uCollectStage(){if(!U.stageJob)return;const h=uStageHeading();if(!finite(h))U.stageJob.invalid=true;else U.stageJob.values.push(h);}
+  function uCancelStage(msg='方位固定を中止しました。',refresh=true){if(U.stageTimer!==null)clearTimeout(U.stageTimer);U.stageTimer=null;U.stageJob=null;U.stage=null;U.stageText=msg;if(refresh)render();}
+  function uStartStage(){
+    if(uBusy()||!uFlags().staged||!finite(uStageHeading()))return;
+    U.stage=null;U.stageJob={values:[],invalid:false};U.stageText='水平方位を3秒間記録中…';
+    U.stageTimer=setTimeout(()=>{const job=U.stageJob;U.stageTimer=null;U.stageJob=null;if(!job||job.invalid||job.values.length<3||!finite(uStageHeading())){U.stageText='方位固定失敗：水平姿勢と有効方位を確認してください。';render();return;}
+      const h=circularStats(job.values);U.stage={heading:h.mean,sd:h.sd,count:job.values.length,time:new Date().toISOString()};U.stageText='固定OS方位 '+h.mean.toFixed(2)+'° / '+job.values.length+'件（WMM補正前）';render();},3000);render();
+  }
+  function uResultLabel(s){$('u_resultMode').textContent=(U_LABELS[s.measurement_mode]||s.measurement_mode)+' / '+(s.input_source==='synthetic_demo'?'模擬データ・実測ではありません':s.input_source==='sensor_diagnostic'?'センサー診断・時刻推定なし':s.input_source==='direct_sun_confirmed'?'実太陽照準（利用者確認）':'カメラ照準・実太陽未確認');}
+  function uPresent(s){
+    state.latestSession=s;state.pendingSession=s;state.saveNotice='';showResult(s);manualSave.show?.(s);uResultLabel(s);
+    if(s.measurement_mode==='sensor'){$('qualityValue').textContent=s.quality.sensor_capture_valid?'記録完了':'記録に注意';$('estimatedTime').textContent='対象外';$('resultDetail').textContent='センサー単独記録。時刻推定・太陽誤差評価は行いません。'+(s.quality.sensor_capture_valid?'':s.quality.reason);}
+    else {$('qualityValue').textContent='デモ';$('resultDetail').textContent='固定日・地点の計算太陽を使用。現在時刻の実測・精度評価ではありません。';}
+    updateSaveControls();$('recordingBox').classList.add('hidden');state.finishInProgress=false;U.run=null;render();
+  }
+  function uFinishSensor(r){
+    if(!state.recording||state.finishInProgress)return;state.finishInProgress=true;state.recording=false;syncCancelControl();if(state.sampleTimer!==null){clearInterval(state.sampleTimer);state.sampleTimer=null;}
+    const now=new Date(),ss=state.samples,hs=circularStats(ss.map(s=>s.ios_heading_corrected_deg)),es=meanSd(ss.map(s=>s.canonical_elevation_deg));
+    const complete=ss.length>=MIN_SAMPLE_COUNT&&ss.every(s=>[s.orientation_alpha_deg,s.orientation_beta_deg,s.orientation_gamma_deg].every(finite)&&[s.accel_x,s.accel_y,s.accel_z,s.accel_gravity_x,s.accel_gravity_y,s.accel_gravity_z,s.rotation_alpha_deg_s,s.rotation_beta_deg_s,s.rotation_gamma_deg_s].some(finite))&&!state.recordAbortReason;
+    const reason='センサー診断専用（太陽推定対象外）'+(complete?'':' / '+(state.recordAbortReason||'標本不足またはセンサー欠損'));
+    uPresent({...uMeta(r),session_id:r.device+'_'+r.condition+'_sensor_'+now.toISOString().replace(/[:.]/g,'-'),created_at:now.toISOString(),device_label:r.device,condition_id:r.condition,location:state.location&&finite(state.location.accuracy)?state.location:null,quality:{valid:false,sensor_capture_valid:complete,reason,sample_count:ss.length,estimation_sample_count:0,heading_sd_deg:hs.sd,elevation_sd_deg:es.sd},summary:{heading_mean_deg:hs.mean,heading_sd_deg:hs.sd,elevation_mean_deg:es.mean,elevation_sd_deg:es.sd,sample_count:ss.length,estimation_sample_count:0,elevation_coordinate:'canonical_-90_to_90'},result:null,actual_sun:null,sensor_validation:null,samples:ss});
+  }
+  function uSensorStart(r){
+    U.run=r;manualSave.biasEnabled=false;const generation=++state.recordGeneration;state.recording=true;state.samples=[];state.recordStartPerf=performance.now();state.recordAbortReason=null;state.recordUnstableSince=null;state.finishInProgress=false;
+    $('cancelStatus').textContent='';$('recordingBox').classList.remove('hidden');$('resultCard').classList.add('hidden');$('bar').style.width='0%';$('recordingText').textContent='測定開始… 0.0 / 10.0 秒';syncCancelControl();syncHistoryControls();
+    let index=0;state.sampleTimer=setInterval(()=>{if(!state.recording||generation!==state.recordGeneration||state.finishInProgress)return;const elapsed=performance.now()-state.recordStartPerf;state.samples.push(snapshotSample(index++));$('bar').style.width=Math.min(100,elapsed/RECORD_MS*100)+'%';$('recordingText').textContent=(elapsed/1000).toFixed(1)+' / 10秒 / '+state.samples.length+' samples';if(elapsed>=RECORD_MS)uFinishSensor(r);},SAMPLE_MS);render();
+  }
+  function uDemo(){
+    if(!uCan('demo'))return;const r=uRun('demo'),when=new Date('2026-12-14T03:00:00Z'),loc={lat:34.34,lon:134.04},truth=sunPosition(when,loc.lat,loc.lon),fit=estimateTime(truth.azimuth,truth.elevation,when,loc.lat,loc.lon);
+    const result=fit?{estimated_time_iso:fit.time.toISOString(),actual_time_iso:when.toISOString(),time_error_min:signedMinuteError(fit.time,when),predicted_sun_azimuth_deg:fit.sun.azimuth,predicted_sun_elevation_deg:fit.sun.elevation,angular_residual_deg:fit.dist}:null,created=new Date().toISOString(),meta=uMeta(r);
+    uPresent({...meta,session_id:'DEMO_'+created.replace(/[:.]/g,'-'),created_at:created,device_label:'DEMO',condition_id:'DEMO-'+r.condition,location:null,quality:{valid:false,reason:'模擬データ（実測精度評価対象外）',sample_count:1,estimation_sample_count:1},summary:{heading_mean_deg:truth.azimuth,heading_sd_deg:null,elevation_mean_deg:truth.elevation,elevation_sd_deg:null,sample_count:1,estimation_sample_count:1},result,actual_sun:truth,sensor_validation:null,samples:[{...meta,sample_index:0,sample_time_iso:when.toISOString(),sample_elapsed_ms:null,synthetic_lat:loc.lat,synthetic_lon:loc.lon,synthetic_azimuth_deg:truth.azimuth,synthetic_elevation_deg:truth.elevation}]});
+  }
+  function uSync(){
+    const f=uFlags(),busy=uBusy(),diag=f.integrated||f.sensor||f.threeD||f.staged||f.detail;
+    for(const k of U_KEYS)uFlag(k).disabled=busy;
+    for(const id of ['u_reset','u_sun','deviceLabel','conditionId'])$(id).disabled=busy;
+    $('u_summary').textContent='ON：'+(U_KEYS.filter(k=>f[k]).map(k=>U_LABELS[k]).join('・')||'なし（保存履歴は利用できます）');
+    $('u_diagnostics').classList.toggle('hidden',!diag);$('u_3d').classList.toggle('hidden',!f.threeD);
+    if(f.threeD){const top=topVectorFromOrientation(state.a,state.b,state.g);$('u_3d').textContent='旧alpha '+fmt(finite(state.a)?norm(360-state.a):null,2)+' / 上辺3D '+fmt(top?.rawHeading,2)+' / 背面3D '+fmt(state.camera3d?.rawHeading,2)+' / WMM後 '+fmt(state.primaryHeading,2)+'。投影が弱い方向は不定。';}
+    for(const [k,id] of [['normal','recordBtn'],['integrated','u_integratedBtn'],['sensor','u_sensorBtn'],['staged','u_stageBtn'],['demo','u_demoBtn']]){$(id).classList.toggle('hidden',!f[k]);$(id).disabled=!uCan(k,f);}
+    $('recordBtn').textContent='通常測定（10秒）';$('u_normalStatus').classList.toggle('hidden',!f.normal);$('u_normalStatus').textContent=U.normal.held?'通常測定の安定条件：成立':'通常測定の安定条件：待機（0.5秒保持）';
+    $('u_stagePanel').classList.toggle('hidden',!f.staged);$('u_lock').disabled=busy||!finite(uStageHeading());$('u_cancelLock').classList.toggle('hidden',!U.stageJob);$('u_stageStatus').textContent=U.stageText;$('resetHeadingBtn').disabled=busy||!state.started;
+    $('u_runStatus').textContent=U.run?'実行中：'+U_LABELS[U.run.kind]:!f.normal&&!f.integrated&&!f.sensor&&!f.staged&&!f.demo?'測定機能OFF。履歴管理は利用できます。':f.bias&&!$('u_sun').checked?'磁気バイアスON：実太陽確認がないため適用しません。':'';
+    if(!f.normal&&!f.integrated&&!f.staged)$('gateText').textContent=f.sensor?(uSensors()?'方向・動作センサー記録可能。時刻推定なし。':'方向・動作センサー取得待ち。カメラ・GPS不要。'):'実太陽の測定モードOFF';
+    else if(f.normal&&!f.integrated&&!f.staged&&uSolar()&&!U.normal.held)$('gateText').textContent='通常測定：安定条件の成立を待っています。';
+  }
+  function uInstallUI(){
+    const title=document.querySelector('h1');title.textContent='☀️ 太陽ウォッチ 統合開発版 0.1.0';document.title='太陽ウォッチ 統合開発版 0.1.0';
+    const settings=document.createElement('details');settings.id='u_settings';const summary=document.createElement('summary');summary.textContent='モード設定（複数選択）';settings.append(summary);
+    const grid=document.createElement('div');grid.className='row';grid.style.marginTop='8px';
+    for(const k of U_KEYS.filter(x=>x!=='bias')){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.id='u_'+k;c.checked=k==='normal';c.style.cssText='width:auto;min-width:20px;height:20px';l.style.cssText='display:flex;align-items:center;gap:8px;border:1px solid #ddd;padding:8px;border-radius:8px';l.append(c,document.createTextNode(U_LABELS[k]));grid.append(l);}
+    settings.append(grid);const bias=$('biasModeBox');settings.append(bias);
+    const label=document.createElement('label'),sun=document.createElement('input');sun.type='checkbox';sun.id='u_sun';sun.style.width='auto';label.append(sun,document.createTextNode(' 今回は実際の太陽を照準する（磁気推定用）'));settings.append(label);
+    const make=(tag,id,text,cls)=>{const e=document.createElement(tag);e.id=id;e.textContent=text;if(cls)e.className=cls;if(tag==='button')e.type='button';return e;};
+    settings.append(make('button','u_reset','通常設定に戻す','secondary'),make('div','u_summary','','muted'));
+    $('deviceLabel').closest('.row').before(settings);
+    const controls=make('div','u_controls','','');$('recordBtn').after(controls);
+    controls.append(make('div','u_normalStatus','','muted'),make('button','u_integratedBtn','統合検証測定（10秒）','primary'),make('button','u_sensorBtn','センサー単独記録（10秒・時刻推定なし）','secondary'));
+    const stage=make('div','u_stagePanel','','notice');stage.append(document.createTextNode('段階測定：水平OS方位の3秒平均を照準時と比較します。'),make('button','u_lock','水平方位を3秒間記録','secondary'),make('button','u_cancelLock','方位固定を中止','secondary'),make('div','u_stageStatus','未確定','muted'),make('button','u_stageBtn','段階測定（10秒）','primary'));controls.append(stage,make('button','u_demoBtn','固定データでデモ測定（実測ではない）','secondary'),make('div','u_runStatus','','muted'));
+    const first=$('heading').closest('.grid'),last=$('resetHeadingBtn'),diag=make('div','u_diagnostics','','');first.before(diag);let node=first;while(node){const next=node.nextSibling;diag.append(node);if(node===last)break;node=next;}
+    diag.append(make('div','u_3d','','notice'));$('resultCard').querySelector('h2').after(make('div','u_resultMode','','notice'));
+    for(const k of U_KEYS)uFlag(k).addEventListener('change',()=>render());
+    $('u_sun').addEventListener('change',()=>uSync());$('u_reset').onclick=()=>{if(uBusy())return;for(const k of U_KEYS)uFlag(k).checked=k==='normal';$('u_sun').checked=false;uFlag('bias').dispatchEvent(new Event('change'));render();};
+  }
+  uInstallUI();
+  const uBaseRender=render,uBaseRecord=record,uBaseFinish=finishRecord,uBaseCancel=cancelRecord,uBaseSample=snapshotSample,uBaseHistoryBlocked=historyBlocked,uBaseHistorySelection=syncHistorySelection,uBaseOrientation=onOrientation,uBaseClear=clearAcquiredHeading;
+  render=function(){uBaseRender();uUpdateNormal();uSync();};
+  snapshotSample=function(index){return uAnnotate(uBaseSample(index),U.run);};
+  historyBlocked=function(){return uBaseHistoryBlocked()||!!U.stageJob||state.historySharing;};
+  syncHistorySelection=function(){uBaseHistorySelection();uSync();};
+  onOrientation=function(e){uBaseOrientation(e);uCollectStage();};
+  clearAcquiredHeading=function(){uBaseClear();uClearNormal();uCancelStage('未確定',false);};
+  async function uStart(k){
+    if(!uCan(k))return;const r=uRun(k);if(k==='sensor'){uSensorStart(r);return;}
+    U.run=r;await uBaseRecord();if(!state.recording){U.run=null;return;}manualSave.biasEnabled=r.bias;uSync();
+  }
+  finishRecord=async function(aborted=false){try{await uBaseFinish(aborted);}finally{if(!state.recording&&!state.finishInProgress){U.run=null;uSync();}}};
+  cancelRecord=function(){uBaseCancel();if(!state.recording){U.run=null;uSync();}};
+  $('recordBtn').onclick=()=>uStart('normal');$('u_integratedBtn').onclick=()=>uStart('integrated');$('u_sensorBtn').onclick=()=>uStart('sensor');$('u_stageBtn').onclick=()=>uStart('staged');$('u_lock').onclick=uStartStage;$('u_cancelLock').onclick=()=>uCancelStage();$('u_demoBtn').onclick=uDemo;$('cancelRecordBtn').onclick=cancelRecord;
+  $('downloadBtn').onclick=()=>{const s=state.latestSession;if(s)download(s.session_id+'.csv',selectedCsvText([s]));};
+  $('downloadAllBtn').onclick=async()=>{try{const ss=await getSessions();if(ss.length)download('solarwatch_iphone_field_all.csv',selectedCsvText(ss));}catch(e){$('historyStatus').textContent='CSVを作成できません: '+String(e?.message||e);}};
+  const uBridge=window.__solarwatchRecoveryBridge,uInvalidate=uBridge.invalidate;
+  uBridge.render=render;uBridge.protected=uBusy;uBridge.allowFeature=uAllow;uBridge.diagnosticsEnabled=()=>uFlags().permission;
+  uBridge.setFeatureSnapshot=s=>{const prev=U.features;U.features=s;if(['orientation','motion','camera','gps'].some(k=>prev[k]?.status!==s[k]?.status||prev[k]?.measurementReady!==s[k]?.measurementReady))render();};
+  uBridge.invalidate=function(k,reason){const prior=state.recordAbortReason;uInvalidate.call(uBridge,k,reason);if(U.run?.kind==='sensor'&&!['orientation','motion'].includes(k))state.recordAbortReason=prior;if(['orientation','motion'].includes(k)){uClearNormal();uCancelStage('方位基準再取得待ち',false);uSync();}};
+  uSync();
+
+  void renderHistory().catch(()=>{});
+})();
+</script>
+<script src="unified-bias-mode.js?v=20261215a"></script>
+<script type="module" src="modules/unified-recovery.js?v=20261215a"></script>
+</body>
+</html>
