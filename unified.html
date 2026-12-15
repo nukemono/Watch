@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>太陽ウォッチ 屋外統合検証 v4 独立取得版</title>
+<title>太陽ウォッチ 統合開発版 0.1.1</title>
 <style>
 *{box-sizing:border-box} :root{--bg:#f4f5f7;--card:#fff;--line:#dfe3e8;--text:#20242a;--muted:#68707a;--sun:#f59f00;--ok:#087f5b;--warn:#a15c00;--bad:#b83232}
 body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
@@ -19,26 +19,28 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
 @media(max-width:480px){.statuses{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr 1fr}}
 </style>
 <style>body .recovery-panel{color:var(--text);max-width:none}body .recovery-panel small,body .recovery-panel p{color:var(--muted)}body .recovery-panel a{color:#1659a3}body .recovery-panel .recovery-row{border-color:var(--line)}body .recovery-panel .recovery-row button{background:#eef1f4;color:#222}body .recovery-panel button:disabled{opacity:.45}</style>
+<style>.u-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.u-choice{display:flex;align-items:center;gap:9px;min-height:46px;padding:8px;border:1px solid var(--line);border-radius:9px;font-size:.88rem;cursor:pointer;touch-action:manipulation}.u-choice input[type=checkbox],#biasMode,#u_sun{appearance:auto;-webkit-appearance:checkbox;width:22px;min-width:22px;height:22px;padding:0;margin:0;transform:none;flex-shrink:0;accent-color:#087f5b}.u-choice:has(input:checked){border-color:#087f5b;background:#edf8f2}#u_modeLock{margin:8px 0}#u_sensorPanel{margin:8px 0;border:1px solid var(--line);border-radius:10px;padding:10px}#u_sensorPanel button{min-height:44px}body.u-hide-heading [data-u-display~="heading"]{display:none!important}body.u-hide-elevation [data-u-display~="elevation"]{display:none!important}body.u-hide-gps [data-u-display~="gps"]{display:none!important}body.u-hide-motion [data-u-display~="motion"]{display:none!important}body.u-hide-raw [data-u-display~="raw"]{display:none!important}body.u-hide-quality [data-u-display~="quality"]{display:none!important}body.u-hide-advanced [data-u-advanced]{display:none!important}body.u-no-solar .camera{display:none!important}.history label input[type=checkbox]{appearance:auto;-webkit-appearance:checkbox;padding:0;margin:0;accent-color:#087f5b;touch-action:manipulation}.history label{min-height:44px;touch-action:manipulation}@media(max-width:350px){.u-choice-grid{grid-template-columns:1fr}}</style>
 </head>
 <body>
 <div class="wrap">
   <div class="card">
     <a href="index.html" class="btn secondary" style="margin-top:0">← プロトタイプ選択へ</a>
-    <h1 style="margin-top:12px">☀️ 屋外統合検証 v4 独立取得版</h1>
+    <h1 style="margin-top:12px">☀️ 太陽ウォッチ 統合開発版 0.1.1</h1>
     <a class="btn secondary" href="#savedHistoryCard">保存データを管理（権限不要）</a>
     <div class="muted">センサー検証の生データと、太陽ウォッチMVPの時刻推定結果を<strong>同じ10秒セッション</strong>で保存します。iPhone / Android共通で、<strong>高度は0〜360°表示・内部はcanonical -90〜+90°</strong>、方位は水平時に北基準を固定して3Dカメラ光軸へ引き継ぎ、WMM2025で真北補正します。10秒測定では高回転サンプルを適応的に除外し、太陽軌道と整合しない推定値は採用しません。</div>
   </div>
 
+<section id="u_settings" class="card"><h2>モード設定（複数選択可）</h2><p class="muted">複数のチェックを同時にONにできます。チェックだけでは測定・権限取得は開始しません。</p><div class="u-choice-grid"><label class="u-choice" for="u_normal"><input id="u_normal" type="checkbox" checked> <span>通常測定</span></label><label class="u-choice" for="u_integrated"><input id="u_integrated" type="checkbox"> <span>統合検証</span></label><label class="u-choice" for="u_sensor"><input id="u_sensor" type="checkbox"> <span>センサー単独検証</span></label><label class="u-choice" for="u_threeD"><input id="u_threeD" type="checkbox"> <span>3D方位診断</span></label><label class="u-choice" for="u_staged"><input id="u_staged" type="checkbox"> <span>段階測定</span></label><label class="u-choice" for="u_permission"><input id="u_permission" type="checkbox"> <span>権限診断</span></label><label class="u-choice" for="u_demo"><input id="u_demo" type="checkbox"> <span>デモ測定</span></label><label class="u-choice" for="u_detail"><input id="u_detail" type="checkbox"> <span>詳細表示</span></label></div>    <div id="biasModeBox" class="notice" style="margin-top:10px">
+      <label style="display:flex;align-items:center;gap:8px;font-weight:800"><input id="biasMode" type="checkbox" style="width:auto;transform:scale(1.25)"> 磁気バイアス推定モード</label>
+      <div id="biasModeStatus" class="muted" style="margin-top:6px">OFF：従来の1回観測推定</div>
+    </div><label class="u-choice" for="u_sun"><input id="u_sun" type="checkbox"><span>今回の実太陽照準を確認（磁気推定用）</span></label><div id="u_summary" class="muted" role="status"></div><div id="u_modeLock" class="notice hidden" role="status"></div><a id="u_pendingLink" class="btn secondary hidden" href="#resultCard">未保存の結果へ移動</a><button id="u_reset" class="secondary" type="button">通常設定に戻す</button><h2 style="margin-top:16px">情報の表示設定</h2><p class="muted">表示OFFでも取得・計算・CSVは維持。生値・補正詳細は診断系または詳細表示モード時に表示します。</p><div class="u-choice-grid"><label class="u-choice" for="u_show_heading"><input id="u_show_heading" type="checkbox" checked> <span>方位</span></label><label class="u-choice" for="u_show_elevation"><input id="u_show_elevation" type="checkbox" checked> <span>高度</span></label><label class="u-choice" for="u_show_gps"><input id="u_show_gps" type="checkbox"> <span>GPS精度</span></label><label class="u-choice" for="u_show_motion"><input id="u_show_motion" type="checkbox"> <span>動作・回転速度</span></label><label class="u-choice" for="u_show_raw"><input id="u_show_raw" type="checkbox" checked> <span>センサー生値・補正詳細</span></label><label class="u-choice" for="u_show_quality"><input id="u_show_quality" type="checkbox"> <span>測定品質の詳細</span></label></div></section>
   <div class="card">
     <h2>測定条件</h2>
     <div class="row">
       <div><div class="label">端末名</div><input id="deviceLabel" value="iPhone1"></div>
       <div><div class="label">条件ID</div><input id="conditionId" value="I1"></div>
     </div>
-    <div id="biasModeBox" class="notice" style="margin-top:10px">
-      <label style="display:flex;align-items:center;gap:8px;font-weight:800"><input id="biasMode" type="checkbox" style="width:auto;transform:scale(1.25)"> 磁気バイアス推定モード</label>
-      <div id="biasModeStatus" class="muted" style="margin-top:6px">OFF：従来の1回観測推定</div>
-    </div>
+
     <button id="userSavedBtn" type="button" class="hidden">保存履歴へ</button>
     <button id="startBtn" class="green">カメラ・センサー・GPSを開始</button>
     <div class="statuses">
@@ -66,19 +68,19 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
     </div>
     <div id="gateText" class="muted">安定性が1.5秒継続すると測定できます。</div>
     <div class="grid">
-      <div class="metric"><div class="label">主方位 / 3D光軸 + WMM（真北）</div><div id="heading" class="value big">--</div></div>
-      <div class="metric"><div class="label">高度角 0–360°表示（内部 -90〜+90°）</div><div id="elevation" class="value big">--</div></div>
-      <div class="metric"><div class="label">raw webkitCompass</div><div id="rawHeading" class="value">--</div></div>
-      <div class="metric"><div class="label">Compass Accuracy</div><div id="compassAccuracy" class="value">--</div></div>
-      <div class="metric"><div class="label">beta姿勢角 0–360</div><div id="beta360" class="value">--</div></div>
-      <div class="metric"><div class="label">3Dカメラ方位 診断</div><div id="camera3dHeading" class="value">--</div></div>
-      <div class="metric"><div class="label">GPS精度</div><div id="gpsAccuracy" class="value">--</div></div>
-      <div class="metric"><div class="label">回転速度 最大軸</div><div id="rotationRate" class="value">--</div></div>
+      <div class="metric" data-u-display="heading"><div class="label">主方位 / 3D光軸 + WMM（真北）</div><div id="heading" class="value big">--</div></div>
+      <div class="metric" data-u-display="elevation"><div class="label">高度角 0–360°表示（内部 -90〜+90°）</div><div id="elevation" class="value big">--</div></div>
+      <div class="metric" data-u-display="heading raw" data-u-advanced><div class="label">raw webkitCompass</div><div id="rawHeading" class="value">--</div></div>
+      <div class="metric" data-u-display="heading raw" data-u-advanced><div class="label">Compass Accuracy</div><div id="compassAccuracy" class="value">--</div></div>
+      <div class="metric" data-u-display="elevation raw" data-u-advanced><div class="label">beta姿勢角 0–360</div><div id="beta360" class="value">--</div></div>
+      <div class="metric" data-u-display="heading raw" data-u-advanced><div class="label">3Dカメラ方位 診断</div><div id="camera3dHeading" class="value">--</div></div>
+      <div class="metric" data-u-display="gps"><div class="label">GPS精度</div><div id="gpsAccuracy" class="value">--</div></div>
+      <div class="metric" data-u-display="motion"><div class="label">回転速度 最大軸</div><div id="rotationRate" class="value">--</div></div>
     </div>
-    <div class="muted mono" id="sourceText">方位ソース: --</div>
-    <div id="flipText" class="muted mono">180°補正: --</div>
-    <div class="notice" style="margin-top:10px">屋内の任意方向測定は動作確認用。太陽照準による精度評価とは区別してください。</div><h2 style="margin-top:12px">方位・姿勢の詳細（現在値）</h2><div class="grid"><div class="metric"><div class="label">現在の北基準（OS方位）</div><div class="value" id="diag_rawAbsolute">--</div></div><div class="metric"><div class="label">アンカー確定時の北基準</div><div class="value" id="diag_anchorAbsolute">--</div></div><div class="metric"><div class="label">アンカー補正量</div><div class="value" id="diag_anchorOffset">--</div></div><div class="metric"><div class="label">端末上端の3D方位</div><div class="value" id="diag_topHeading">--</div></div><div class="metric"><div class="label">光軸の3D生方位</div><div class="value" id="diag_rawOptical">--</div></div><div class="metric"><div class="label">WMM補正前の光軸方位</div><div class="value" id="diag_beforeWmm">--</div></div><div class="metric"><div class="label">WMM磁気偏角</div><div class="value" id="diag_declination">--</div></div><div class="metric"><div class="label">補正後の真方位</div><div class="value" id="diag_trueHeading">--</div></div><div class="metric"><div class="label">canonical高度角 −90〜90°</div><div class="value" id="diag_canonicalElevation">--</div></div><div class="metric"><div class="label">orientation α</div><div class="value" id="diag_alpha">--</div></div><div class="metric"><div class="label">orientation β</div><div class="value" id="diag_beta">--</div></div><div class="metric"><div class="label">orientation γ</div><div class="value" id="diag_gamma">--</div></div><div class="metric"><div class="label">absolute α</div><div class="value" id="diag_absoluteAlpha">--</div></div><div class="metric"><div class="label">アンカー収束状況</div><div class="value" id="diag_anchorCount">--</div></div></div>
-    <div id="headingConvergenceText" class="muted mono" style="margin-top:7px">方位収束: センサー開始待ち</div>
+    <div class="muted mono" id="sourceText" data-u-display="heading raw" data-u-advanced>方位ソース: --</div>
+    <div id="flipText" data-u-display="heading raw" data-u-advanced class="muted mono">180°補正: --</div>
+    <div class="notice" style="margin-top:10px">屋内の任意方向測定は動作確認用。太陽照準による精度評価とは区別してください。</div><h2 data-u-display="raw" data-u-advanced style="margin-top:12px">方位・姿勢の詳細（現在値）</h2><div class="grid"><div class="metric" data-u-display="heading raw" data-u-advanced><div class="label">現在の北基準（OS方位）</div><div class="value" id="diag_rawAbsolute">--</div></div><div class="metric" data-u-display="heading raw" data-u-advanced><div class="label">アンカー確定時の北基準</div><div class="value" id="diag_anchorAbsolute">--</div></div><div class="metric" data-u-display="heading raw" data-u-advanced><div class="label">アンカー補正量</div><div class="value" id="diag_anchorOffset">--</div></div><div class="metric" data-u-display="heading raw" data-u-advanced><div class="label">端末上端の3D方位</div><div class="value" id="diag_topHeading">--</div></div><div class="metric" data-u-display="heading raw" data-u-advanced><div class="label">光軸の3D生方位</div><div class="value" id="diag_rawOptical">--</div></div><div class="metric" data-u-display="heading raw" data-u-advanced><div class="label">WMM補正前の光軸方位</div><div class="value" id="diag_beforeWmm">--</div></div><div class="metric" data-u-display="heading raw" data-u-advanced><div class="label">WMM磁気偏角</div><div class="value" id="diag_declination">--</div></div><div class="metric" data-u-display="heading raw" data-u-advanced><div class="label">補正後の真方位</div><div class="value" id="diag_trueHeading">--</div></div><div class="metric" data-u-display="elevation raw" data-u-advanced><div class="label">canonical高度角 −90〜90°</div><div class="value" id="diag_canonicalElevation">--</div></div><div class="metric" data-u-display="raw" data-u-advanced><div class="label">orientation α</div><div class="value" id="diag_alpha">--</div></div><div class="metric" data-u-display="raw" data-u-advanced><div class="label">orientation β</div><div class="value" id="diag_beta">--</div></div><div class="metric" data-u-display="raw" data-u-advanced><div class="label">orientation γ</div><div class="value" id="diag_gamma">--</div></div><div class="metric" data-u-display="raw" data-u-advanced><div class="label">absolute α</div><div class="value" id="diag_absoluteAlpha">--</div></div><div class="metric" data-u-display="raw" data-u-advanced><div class="label">アンカー収束状況</div><div class="value" id="diag_anchorCount">--</div></div></div>
+    <div id="headingConvergenceText" data-u-display="raw" data-u-advanced class="muted mono" style="margin-top:7px">方位収束: センサー開始待ち</div>
     <button id="resetHeadingBtn" class="secondary" type="button">方位だけ再初期化</button>
 
   </div>
@@ -88,17 +90,17 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
     <div class="grid">
       <div class="metric"><div class="label">測定品質</div><div id="qualityValue" class="value big">--</div></div>
       <div class="metric"><div class="label">推定時刻</div><div id="estimatedTime" class="value big">--</div></div>
-      <div class="metric"><div class="label">端末時刻との差</div><div id="timeError" class="value big">--</div></div>
-      <div class="metric"><div class="label">観測 方位平均</div><div id="obsHeading" class="value">--</div></div>
-      <div class="metric"><div class="label">観測 高度平均</div><div id="obsElevation" class="value">--</div></div>
-      <div class="metric"><div class="label">方位 SD</div><div id="headingSd" class="value">--</div></div>
-      <div class="metric"><div class="label">高度 SD</div><div id="elevationSd" class="value">--</div></div>
-      <div class="metric"><div class="label">安定サンプル率</div><div id="readyRatio" class="value">--</div></div>
-      <div class="metric"><div class="label">角度残差</div><div id="residual" class="value">--</div></div>
-      <div class="metric"><div class="label">GPS精度</div><div id="resultGps" class="value">--</div></div>
-      <div class="metric"><div class="label">実時刻の太陽方位との差</div><div id="actualAzError" class="value">--</div></div>
-      <div class="metric"><div class="label">実時刻の太陽高度との差</div><div id="actualElError" class="value">--</div></div>
-      <div class="metric"><div class="label">磁気影響候補（検証専用）</div><div id="magneticAssessment" class="value">--</div></div>
+      <div class="metric" data-u-display="quality"><div class="label">端末時刻との差</div><div id="timeError" class="value big">--</div></div>
+      <div class="metric" data-u-display="heading"><div class="label">観測 方位平均</div><div id="obsHeading" class="value">--</div></div>
+      <div class="metric" data-u-display="elevation"><div class="label">観測 高度平均</div><div id="obsElevation" class="value">--</div></div>
+      <div class="metric" data-u-display="heading quality"><div class="label">方位 SD</div><div id="headingSd" class="value">--</div></div>
+      <div class="metric" data-u-display="elevation quality"><div class="label">高度 SD</div><div id="elevationSd" class="value">--</div></div>
+      <div class="metric" data-u-display="quality"><div class="label">安定サンプル率</div><div id="readyRatio" class="value">--</div></div>
+      <div class="metric" data-u-display="quality"><div class="label">角度残差</div><div id="residual" class="value">--</div></div>
+      <div class="metric" data-u-display="gps"><div class="label">GPS精度</div><div id="resultGps" class="value">--</div></div>
+      <div class="metric" data-u-display="heading quality"><div class="label">実時刻の太陽方位との差</div><div id="actualAzError" class="value">--</div></div>
+      <div class="metric" data-u-display="elevation quality"><div class="label">実時刻の太陽高度との差</div><div id="actualElError" class="value">--</div></div>
+      <div class="metric" data-u-display="heading quality"><div class="label">磁気影響候補（検証専用）</div><div id="magneticAssessment" class="value">--</div></div>
     </div>
     <div id="resultDetail" class="notice" style="margin-top:10px">--</div>
     <div id="saveStatus" class="notice" role="status" aria-live="polite" style="margin-top:10px">未保存</div>
@@ -165,7 +167,7 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
     return 0;
   }
   function fmt(v,d=1,s='°'){ return finite(v) ? v.toFixed(d)+s : '--'; }
-  function setStatus(id,text,kind){ const e=$(id); e.textContent=text; e.className='status '+kind; }
+  function setStatus(id,text,kind){ const e=$(id);uText(e,text);const cls='status '+kind;if(e.className!==cls)e.className=cls; }
 
   function betaElevation360(){
     if(!finite(state.b)) return null;
@@ -380,24 +382,24 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
       ?norm(state.baseHeading+state.wmmDeclination)
       :null;
 
-    $('heading').textContent=fmt(state.primaryHeading);
-    $('elevation').textContent=fmt(state.displayElevation360);
-    $('rawHeading').textContent=fmt(currentAbsoluteTopHeading());
-    $('compassAccuracy').textContent=finite(state.iosAccuracy)?'±'+state.iosAccuracy.toFixed(1)+'°':'--';
-    $('beta360').textContent=fmt(state.displayElevation360);
-    $('camera3dHeading').textContent=state.camera3d?fmt(state.camera3d.rawHeading):'--';
-    $('gpsAccuracy').textContent=state.location?state.location.accuracy.toFixed(1)+' m':'--';
+    uText($('heading'),fmt(state.primaryHeading));
+    uText($('elevation'),fmt(state.displayElevation360));
+    uText($('rawHeading'),fmt(currentAbsoluteTopHeading()));
+    uText($('compassAccuracy'),finite(state.iosAccuracy)?'±'+state.iosAccuracy.toFixed(1)+'°':'--');
+    uText($('beta360'),fmt(state.displayElevation360));
+    uText($('camera3dHeading'),state.camera3d?fmt(state.camera3d.rawHeading):'--');
+    uText($('gpsAccuracy'),state.location?state.location.accuracy.toFixed(1)+' m':'--');
     const rr=Math.max(...[state.ra,state.rb,state.rg].filter(finite).map(Math.abs),0);
-    $('rotationRate').textContent=fmt(rr,1,'°/s');
+    uText($('rotationRate'),fmt(rr,1,'°/s'));
 
     if(!state.headingAnchor.locked){
-      $('sourceText').textContent=`方位ソース: ${platformName()} / 北基準取得待ち ${state.headingAnchor.count}/${HEADING_ANCHOR_LOCK_SAMPLES}`;
+      uText($('sourceText'),`方位ソース: ${platformName()} / 北基準取得待ち ${state.headingAnchor.count}/${HEADING_ANCHOR_LOCK_SAMPLES}`);
     }else if(finite(state.wmmDeclination)){
-      $('sourceText').textContent=`方位ソース: 3Dカメラ光軸 ${fmt(state.baseHeading)} + WMM偏角 ${state.wmmDeclination>=0?'+':''}${state.wmmDeclination.toFixed(2)}° → 真方位 ${fmt(state.primaryHeading)}`;
+      uText($('sourceText'),`方位ソース: 3Dカメラ光軸 ${fmt(state.baseHeading)} + WMM偏角 ${state.wmmDeclination>=0?'+':''}${state.wmmDeclination.toFixed(2)}° → 真方位 ${fmt(state.primaryHeading)}`);
     }else{
-      $('sourceText').textContent='方位ソース: 3D光軸アンカー済み / WMM2025待ち';
+      uText($('sourceText'),'方位ソース: 3D光軸アンカー済み / WMM2025待ち');
     }
-    $('flipText').textContent=`旧iPhone 180°診断: ${state.flip.active?'ON':'OFF'} / anchor ${state.headingAnchor.locked?'LOCK':'LEARNING'}`;
+    uText($('flipText'),`旧iPhone 180°診断: ${state.flip.active?'ON':'OFF'} / anchor ${state.headingAnchor.locked?'LOCK':'LEARNING'}`);
 
     updateHeadingDiagnosticUi();
     updateAcquisitionDetails();
@@ -405,7 +407,7 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
     const gpsOk=state.location && finite(state.location.accuracy) && state.location.accuracy<=MAX_GPS_ACCURACY;
     const sensorOk=finite(state.primaryHeading) && finite(state.cameraElevation) && state.cameraElevation>=-90 && state.cameraElevation<=90;
     const usable=state.started && state.location && gpsOk && sensorOk && state.headingAnchor.locked;
-    $('recordBtn').disabled=!usable || state.recording || state.finishInProgress || !!state.pendingSession || state.savingResult || state.deletingHistory || window.__solarwatchRecoveryReady!==true;
+    uDisabled($('recordBtn'),!usable || state.recording || state.finishInProgress || !!state.pendingSession || state.savingResult || state.deletingHistory || window.__solarwatchRecoveryReady!==true);
     syncHistoryControls();
     syncCancelControl();
     $('gateText').textContent=state.pendingSession?'測定結果を保存するか、保存せずに終了してください。':window.__solarwatchRecoveryReady!==true?'4種類の必須機能の取得完了を待っています':!state.headingAnchor.locked
@@ -874,6 +876,7 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
     else if(!q.valid) detail.textContent='無効測定です（未保存）。理由: '+(q.reason||'品質条件を満たしませんでした')+'。推定に必要な値が不足しています。';
     else if(r) detail.textContent=`推定太陽 方位 ${r.predicted_sun_azimuth_deg.toFixed(1)}° / 高度 ${r.predicted_sun_elevation_deg.toFixed(1)}°。実時刻の太陽 方位 ${s.actual_sun.azimuth.toFixed(1)}° / 高度 ${s.actual_sun.elevation.toFixed(1)}°。磁気影響候補は検証用端末時刻との比較で判定しています。`;
     else detail.textContent='方位・高度・GPSのいずれかが不足し、時刻を推定できませんでした。';
+    uResultDetails(s);
     $('resultCard').scrollIntoView({behavior:'smooth',block:'start'});
   }
 
@@ -891,18 +894,15 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
     if(state.historyReadState!=='ready')return [];
     return state.historyRows.filter(s=>state.historySelected.has(s.session_id));
   }
+  let historySelectionCache=null;
   function syncHistorySelection(){
     const ready=state.historyReadState==='ready',blocked=historyBlocked()||state.historySharing||!ready;
-    const n=selectedHistoryRows().length,total=ready?state.historyRows.length:0;
-    $('selectedHistoryCount').textContent=ready?'選択 '+n+'件 / 保存 '+total+'件':'選択 —（履歴未確定）';
-    $('historySelectAll').disabled=blocked||!total||n===total;
-    $('historyDeselectAll').disabled=blocked||!n;
-    $('historyShareSelected').disabled=blocked||!n;
-    $('historyDownloadSelected').disabled=blocked||!n;
-    for(const c of $('history').querySelectorAll('input[data-history-select]')){
-      c.checked=state.historySelected.has(c.dataset.historySelect);
-      c.disabled=blocked;
-    }
+    const n=ready?state.historySelected.size:0,total=ready?state.historyCount:0,revision=state.historyRevision,selection=state.historySelected,prev=historySelectionCache;
+    if(prev&&prev.ready===ready&&prev.blocked===blocked&&prev.n===n&&prev.total===total&&prev.revision===revision&&prev.selection===selection)return;
+    historySelectionCache={ready,blocked,n,total,revision,selection};
+    uText($('selectedHistoryCount'),ready?'選択 '+n+'件 / 保存 '+total+'件':'選択 —（履歴未確定）');
+    uDisabled($('historySelectAll'),blocked||!total||n===total);uDisabled($('historyDeselectAll'),blocked||!n);uDisabled($('historyShareSelected'),blocked||!n);uDisabled($('historyDownloadSelected'),blocked||!n);
+    for(const c of $('history').querySelectorAll('input[data-history-select]')){const checked=selection.has(c.dataset.historySelect);if(c.checked!==checked)c.checked=checked;uDisabled(c,blocked);}
   }
   function setAllHistorySelection(value){
     if(historyBlocked()||state.historySharing||state.historyReadState!=='ready')return;
@@ -947,10 +947,10 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
 
   function syncHistoryControls(){
     const blocked=historyBlocked(),loading=state.historyReadState==='loading',available=state.historyReadState==='ready'&&state.historyCount>0;
-    $('historyFieldset').disabled=blocked||!available;
-    $('clearBtn').disabled=blocked||!available;
-    $('downloadAllBtn').disabled=!available;
-    $('historyRefreshBtn').disabled=blocked||loading;
+    uDisabled($('historyFieldset'),blocked||!available);
+    uDisabled($('clearBtn'),blocked||!available);
+    uDisabled($('downloadAllBtn'),!available);
+    uDisabled($('historyRefreshBtn'),blocked||loading);
     syncHistorySelection();
   }
   async function deleteSavedSession(id){
@@ -1201,8 +1201,8 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
   function syncCancelControl(){
     const active=state.recording&&!state.finishInProgress;
     const button=$('cancelRecordBtn');
-    button.classList.toggle('hidden',!active);
-    button.disabled=!active;
+    uHidden(button,!active);
+    uDisabled(button,!active);
   }
   function cancelRecord(){
     if(!state.recording||state.finishInProgress)return;
@@ -1244,15 +1244,15 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
     if(!el) return;
     const d=state.headingDiagnostics;
     if(!finite(d.startedAtMs)){
-      el.textContent='方位収束: センサー開始待ち';
+      uText(el,'方位収束: センサー開始待ち');
       return;
     }
     if(state.headingAnchor.locked&&finite(d.lockElapsedMs)){
-      el.textContent='方位収束: '+(d.lockElapsedMs/1000).toFixed(2)+'秒 / 再初期化 '+d.resetCount+'回';
+      uText(el,'方位収束: '+(d.lockElapsedMs/1000).toFixed(2)+'秒 / 再初期化 '+d.resetCount+'回');
       return;
     }
     const elapsed=(performance.now()-d.startedAtMs)/1000;
-    el.textContent='方位収束中（初回有効姿勢または再初期化から）: '+elapsed.toFixed(1)+'秒 / anchor '+state.headingAnchor.count+'/'+HEADING_ANCHOR_LOCK_SAMPLES+' / 再初期化 '+d.resetCount+'回';
+    uText(el,'方位収束中（初回有効姿勢または再初期化から）: '+elapsed.toFixed(1)+'秒 / anchor '+state.headingAnchor.count+'/'+HEADING_ANCHOR_LOCK_SAMPLES+' / 再初期化 '+d.resetCount+'回');
   }
 
 
@@ -1272,13 +1272,13 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
   function updateAcquisitionDetails(){
     const a=state.headingAnchor,top=topVectorFromOrientation(state.a,state.b,state.g);
     const values={rawAbsolute:currentAbsoluteTopHeading(),anchorAbsolute:a.absoluteHeading,anchorOffset:a.offset,topHeading:top?.rawHeading,rawOptical:state.camera3d?.rawHeading,beforeWmm:state.baseHeading,declination:state.wmmDeclination,trueHeading:state.primaryHeading,canonicalElevation:state.cameraElevation,alpha:state.a,beta:state.b,gamma:state.g,absoluteAlpha:state.absAlpha};
-    for(const [id,value] of Object.entries(values)){const el=$('diag_'+id);if(el)el.textContent=fmt(value,2);}
-    $('diag_anchorCount').textContent=a.count+'/'+HEADING_ANCHOR_LOCK_SAMPLES+(a.locked?' LOCK':'');
-    $('resetHeadingBtn').disabled=!state.started||state.recording||state.finishInProgress;
+    for(const [id,value] of Object.entries(values)){const el=$('diag_'+id);if(el)uText(el,fmt(value,2));}
+    uText($('diag_anchorCount'),a.count+'/'+HEADING_ANCHOR_LOCK_SAMPLES+(a.locked?' LOCK':''));
+    uDisabled($('resetHeadingBtn'),!state.started||state.recording||state.finishInProgress);
   }
 
   function resetHeadingOnly(){
-    if(!state.started||state.recording||state.finishInProgress) return;
+    if(!state.started||uBusy()) return;
     clearAcquiredHeading();
     state.headingDiagnostics.resetCount++;
     state.headingDiagnostics.lastResetAtIso=new Date().toISOString();
@@ -1293,7 +1293,7 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
 
 
   // Unified mode controller: use the existing f lifecycle and one acquisition adapter.
-  const U_VERSION='0.1.0';
+  const U_VERSION='0.1.1';
   const U_LABELS={normal:'通常測定',integrated:'統合検証',sensor:'センサー単独検証',threeD:'3D方位診断',staged:'段階測定',permission:'権限診断',demo:'デモ測定',detail:'詳細表示',bias:'磁気バイアス推定'};
   const U_KEYS=Object.keys(U_LABELS);
   const U={features:{},run:null,normalHeading:[],normalRotation:[],normalSince:null,normal:{held:false,headingSd:null,maxRot:null},stage:null,stageJob:null,stageTimer:null,stageText:'未確定'};
@@ -1371,36 +1371,66 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
     const result=fit?{estimated_time_iso:fit.time.toISOString(),actual_time_iso:when.toISOString(),time_error_min:signedMinuteError(fit.time,when),predicted_sun_azimuth_deg:fit.sun.azimuth,predicted_sun_elevation_deg:fit.sun.elevation,angular_residual_deg:fit.dist}:null,created=new Date().toISOString(),meta=uMeta(r);
     uPresent({...meta,session_id:'DEMO_'+created.replace(/[:.]/g,'-'),created_at:created,device_label:'DEMO',condition_id:'DEMO-'+r.condition,location:null,quality:{valid:false,reason:'模擬データ（実測精度評価対象外）',sample_count:1,estimation_sample_count:1},summary:{heading_mean_deg:truth.azimuth,heading_sd_deg:null,elevation_mean_deg:truth.elevation,elevation_sd_deg:null,sample_count:1,estimation_sample_count:1},result,actual_sun:truth,sensor_validation:null,samples:[{...meta,sample_index:0,sample_time_iso:when.toISOString(),sample_elapsed_ms:null,synthetic_lat:loc.lat,synthetic_lon:loc.lon,synthetic_azimuth_deg:truth.azimuth,synthetic_elevation_deg:truth.elevation}]});
   }
+
+  const U_DISPLAY_KEYS=['heading','elevation','gps','motion','raw','quality'];
+  function uText(el,v){const t=String(v);if(el&&el.textContent!==t)el.textContent=t;}
+  function uDisabled(el,v){if(el&&el.disabled!==!!v)el.disabled=!!v;}
+  function uHidden(el,v){if(el&&el.classList.contains('hidden')!==!!v)el.classList.toggle('hidden',!!v);}
+  function uClass(el,k,v){if(el.classList.contains(k)!==!!v)el.classList.toggle(k,!!v);}
+  function uDisplay(){return Object.fromEntries(U_DISPLAY_KEYS.map(k=>[k,$('u_show_'+k).checked===true]));}
+  function uApplyDisplay(){
+    const d=uDisplay(),f=uFlags();
+    for(const k of U_DISPLAY_KEYS)uClass(document.body,'u-hide-'+k,!d[k]);
+    uClass(document.body,'u-hide-advanced',!(f.integrated||f.sensor||f.threeD||f.staged||f.detail));
+    if(state.latestSession&&!$('resultCard').classList.contains('hidden'))uResultDetails(state.latestSession,d);
+  }
+  function uResultDetails(s,d=uDisplay()){
+    if(s.measurement_mode==='sensor'||s.measurement_mode==='demo'||!s.quality?.valid||!s.result||!s.actual_sun)return;
+    const r=s.result,a=s.actual_sun,parts=[];
+    if(d.heading)parts.push('推定太陽 方位 '+fmt(r.predicted_sun_azimuth_deg,1)+' / 実時刻の太陽 方位 '+fmt(a.azimuth,1));
+    if(d.elevation)parts.push('推定太陽 高度 '+fmt(r.predicted_sun_elevation_deg,1)+' / 実時刻の太陽 高度 '+fmt(a.elevation,1));
+    if(d.heading&&d.quality)parts.push('磁気影響候補は検証用端末時刻との比較です。');
+    uText($('resultDetail'),parts.length?parts.join('。')+'。':'時刻推定が完了しました。');
+  }
+  function uModeLockReason(){
+    if(state.pendingSession)return '未保存の測定結果があります。保存するか、保存せずに終了するとモードを変更できます。';
+    if(state.recording||state.finishInProgress)return '測定・計算中はモード変更できません。終了またはキャンセルしてください。';
+    if(U.stageJob)return '水平方位固定中です。終了または中止してください。';
+    if(state.savingResult||state.deletingHistory||state.historySharing)return '保存・削除・共有処理中はモード変更できません。';
+    return '';
+  }
+  function uSensorRequestable(k){const s=U.features[k]?.status;return uFlags().sensor&&!uBusy()&&typeof window.__solarwatchRecoveryBridge.requestSensor==='function'&&!uReady(k)&&!['requesting','granted','waiting-data','acquired','quality-insufficient'].includes(s);}
+  function uSensorStatus(k){const s=U.features[k]?.status;return ({ready:'取得済み',idle:'未取得',requesting:'許可待ち',granted:'許可済み','waiting-data':'データ待ち','permission-denied':'権限拒否',timeout:'データ未取得',error:'取得失敗',stopped:'停止'})[s]||s||'未取得';}
+
   function uSync(){
-    const f=uFlags(),busy=uBusy(),diag=f.integrated||f.sensor||f.threeD||f.staged||f.detail;
-    for(const k of U_KEYS)uFlag(k).disabled=busy;
-    for(const id of ['u_reset','u_sun','deviceLabel','conditionId'])$(id).disabled=busy;
-    $('u_summary').textContent='ON：'+(U_KEYS.filter(k=>f[k]).map(k=>U_LABELS[k]).join('・')||'なし（保存履歴は利用できます）');
-    $('u_diagnostics').classList.toggle('hidden',!diag);$('u_3d').classList.toggle('hidden',!f.threeD);
-    if(f.threeD){const top=topVectorFromOrientation(state.a,state.b,state.g);$('u_3d').textContent='旧alpha '+fmt(finite(state.a)?norm(360-state.a):null,2)+' / 上辺3D '+fmt(top?.rawHeading,2)+' / 背面3D '+fmt(state.camera3d?.rawHeading,2)+' / WMM後 '+fmt(state.primaryHeading,2)+'。投影が弱い方向は不定。';}
-    for(const [k,id] of [['normal','recordBtn'],['integrated','u_integratedBtn'],['sensor','u_sensorBtn'],['staged','u_stageBtn'],['demo','u_demoBtn']]){$(id).classList.toggle('hidden',!f[k]);$(id).disabled=!uCan(k,f);}
-    $('recordBtn').textContent='通常測定（10秒）';$('u_normalStatus').classList.toggle('hidden',!f.normal);$('u_normalStatus').textContent=U.normal.held?'通常測定の安定条件：成立':'通常測定の安定条件：待機（0.5秒保持）';
-    $('u_stagePanel').classList.toggle('hidden',!f.staged);$('u_lock').disabled=busy||!finite(uStageHeading());$('u_cancelLock').classList.toggle('hidden',!U.stageJob);$('u_stageStatus').textContent=U.stageText;$('resetHeadingBtn').disabled=busy||!state.started;
-    $('u_runStatus').textContent=U.run?'実行中：'+U_LABELS[U.run.kind]:!f.normal&&!f.integrated&&!f.sensor&&!f.staged&&!f.demo?'測定機能OFF。履歴管理は利用できます。':f.bias&&!$('u_sun').checked?'磁気バイアスON：実太陽確認がないため適用しません。':'';
-    if(!f.normal&&!f.integrated&&!f.staged)$('gateText').textContent=f.sensor?(uSensors()?'方向・動作センサー記録可能。時刻推定なし。':'方向・動作センサー取得待ち。カメラ・GPS不要。'):'実太陽の測定モードOFF';
-    else if(f.normal&&!f.integrated&&!f.staged&&uSolar()&&!U.normal.held)$('gateText').textContent='通常測定：安定条件の成立を待っています。';
+    const f=uFlags(),busy=uBusy(),diag=f.integrated||f.sensor||f.threeD||f.staged||f.detail,solar=f.normal||f.integrated||f.staged;
+    for(const k of U_KEYS)uDisabled(uFlag(k),busy);
+    for(const id of ['u_reset','u_sun','deviceLabel','conditionId'])uDisabled($(id),busy);
+    const reason=uModeLockReason();uText($('u_modeLock'),reason);uHidden($('u_modeLock'),!reason);uHidden($('u_pendingLink'),!state.pendingSession);
+    uText($('u_summary'),'ON：'+(U_KEYS.filter(k=>f[k]).map(k=>U_LABELS[k]).join('・')||'なし（保存履歴は利用できます）'));
+    uHidden($('u_diagnostics'),false);uHidden($('u_3d'),!f.threeD);
+    if(f.threeD&&uDisplay().heading){const top=topVectorFromOrientation(state.a,state.b,state.g);uText($('u_3d'),'旧alpha '+fmt(finite(state.a)?norm(360-state.a):null,2)+' / 上辺3D '+fmt(top?.rawHeading,2)+' / 背面3D '+fmt(state.camera3d?.rawHeading,2)+' / WMM後 '+fmt(state.primaryHeading,2)+'。投影が弱い方向は不定。');}
+    for(const [k,id] of [['normal','recordBtn'],['integrated','u_integratedBtn'],['sensor','u_sensorBtn'],['staged','u_stageBtn'],['demo','u_demoBtn']]){uHidden($(id),!f[k]);uDisabled($(id),!uCan(k,f));}
+    uText($('recordBtn'),'通常測定（10秒）');uHidden($('u_normalStatus'),!f.normal);uText($('u_normalStatus'),U.normal.held?'通常測定の安定条件：成立':'通常測定の安定条件：待機（0.5秒保持）');
+    uHidden($('u_sensorPanel'),!f.sensor);
+    if(f.sensor){uText($('u_sensorStatus'),'方向：'+uSensorStatus('orientation')+' / 動作：'+uSensorStatus('motion')+'。'+(uSensors()?'記録できます。':'方向・動作の両方を取得してください。')+' カメラ・GPS不要。');for(const [k,id] of [['orientation','u_getOrientation'],['motion','u_getMotion']]){uDisabled($(id),!uSensorRequestable(k));uText($(id),(k==='orientation'?'方向センサー':'動作センサー')+(uReady(k)?'：取得済み':'を取得'));}}
+    uHidden($('u_stagePanel'),!f.staged);uDisabled($('u_lock'),busy||!finite(uStageHeading()));uHidden($('u_cancelLock'),!U.stageJob);uText($('u_stageStatus'),U.stageText);uDisabled($('resetHeadingBtn'),busy||!state.started);uHidden($('resetHeadingBtn'),!diag);
+    uText($('u_runStatus'),U.run?'実行中：'+U_LABELS[U.run.kind]:!f.normal&&!f.integrated&&!f.sensor&&!f.staged&&!f.demo?'測定機能OFF。保存履歴は利用できます。':f.bias&&!$('u_sun').checked?'磁気バイアスON：実太陽確認がないため適用しません。':'');
+    if(!solar)uText($('gateText'),f.sensor?(uSensors()?'方向・動作センサー記録可能。時刻推定なし。':'方向・動作センサー取得待ち。カメラ・GPS不要。'):'実太陽の測定モードOFF');
+    else if(f.normal&&!f.integrated&&!f.staged&&uSolar()&&!U.normal.held)uText($('gateText'),'通常測定：安定条件の成立を待っています。');
+    uClass(document.body,'u-no-solar',!solar);uApplyDisplay();
   }
   function uInstallUI(){
-    const title=document.querySelector('h1');title.textContent='☀️ 太陽ウォッチ 統合開発版 0.1.0';document.title='太陽ウォッチ 統合開発版 0.1.0';
-    const settings=document.createElement('details');settings.id='u_settings';const summary=document.createElement('summary');summary.textContent='モード設定（複数選択）';settings.append(summary);
-    const grid=document.createElement('div');grid.className='row';grid.style.marginTop='8px';
-    for(const k of U_KEYS.filter(x=>x!=='bias')){const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.id='u_'+k;c.checked=k==='normal';c.style.cssText='width:auto;min-width:20px;height:20px';l.style.cssText='display:flex;align-items:center;gap:8px;border:1px solid #ddd;padding:8px;border-radius:8px';l.append(c,document.createTextNode(U_LABELS[k]));grid.append(l);}
-    settings.append(grid);const bias=$('biasModeBox');settings.append(bias);
-    const label=document.createElement('label'),sun=document.createElement('input');sun.type='checkbox';sun.id='u_sun';sun.style.width='auto';label.append(sun,document.createTextNode(' 今回は実際の太陽を照準する（磁気推定用）'));settings.append(label);
     const make=(tag,id,text,cls)=>{const e=document.createElement(tag);e.id=id;e.textContent=text;if(cls)e.className=cls;if(tag==='button')e.type='button';return e;};
-    settings.append(make('button','u_reset','通常設定に戻す','secondary'),make('div','u_summary','','muted'));
-    $('deviceLabel').closest('.row').before(settings);
     const controls=make('div','u_controls','','');$('recordBtn').after(controls);
-    controls.append(make('div','u_normalStatus','','muted'),make('button','u_integratedBtn','統合検証測定（10秒）','primary'),make('button','u_sensorBtn','センサー単独記録（10秒・時刻推定なし）','secondary'));
+    controls.append(make('div','u_normalStatus','','muted'),make('button','u_integratedBtn','統合検証測定（10秒）','primary'));
+    const sensor=make('div','u_sensorPanel','','');sensor.append(make('h3','u_sensorTitle','センサー単独検証',''),make('div','u_sensorStatus','','muted'),make('button','u_getOrientation','方向センサーを取得','secondary'),make('button','u_getMotion','動作センサーを取得','secondary'),make('button','u_sensorBtn','センサー単独記録（10秒・時刻推定なし）','primary'));controls.append(sensor);
     const stage=make('div','u_stagePanel','','notice');stage.append(document.createTextNode('段階測定：水平OS方位の3秒平均を照準時と比較します。'),make('button','u_lock','水平方位を3秒間記録','secondary'),make('button','u_cancelLock','方位固定を中止','secondary'),make('div','u_stageStatus','未確定','muted'),make('button','u_stageBtn','段階測定（10秒）','primary'));controls.append(stage,make('button','u_demoBtn','固定データでデモ測定（実測ではない）','secondary'),make('div','u_runStatus','','muted'));
     const first=$('heading').closest('.grid'),last=$('resetHeadingBtn'),diag=make('div','u_diagnostics','','');first.before(diag);let node=first;while(node){const next=node.nextSibling;diag.append(node);if(node===last)break;node=next;}
-    diag.append(make('div','u_3d','','notice'));$('resultCard').querySelector('h2').after(make('div','u_resultMode','','notice'));
+    const comparison=make('div','u_3d','','notice');comparison.setAttribute('data-u-display','heading');diag.append(comparison);$('resultCard').querySelector('h2').after(make('div','u_resultMode','','notice'));
     for(const k of U_KEYS)uFlag(k).addEventListener('change',()=>render());
+    for(const k of U_DISPLAY_KEYS)$('u_show_'+k).addEventListener('change',uApplyDisplay);
+    $('u_getOrientation').onclick=()=>window.__solarwatchRecoveryBridge.requestSensor?.('orientation');$('u_getMotion').onclick=()=>window.__solarwatchRecoveryBridge.requestSensor?.('motion');
     $('u_sun').addEventListener('change',()=>uSync());$('u_reset').onclick=()=>{if(uBusy())return;for(const k of U_KEYS)uFlag(k).checked=k==='normal';$('u_sun').checked=false;uFlag('bias').dispatchEvent(new Event('change'));render();};
   }
   uInstallUI();
@@ -1408,7 +1438,8 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
   render=function(){uBaseRender();uUpdateNormal();uSync();};
   snapshotSample=function(index){return uAnnotate(uBaseSample(index),U.run);};
   historyBlocked=function(){return uBaseHistoryBlocked()||!!U.stageJob||state.historySharing;};
-  syncHistorySelection=function(){uBaseHistorySelection();uSync();};
+  let uLastHistoryBusy=null;
+  syncHistorySelection=function(){uBaseHistorySelection();const busy=uBusy();if(busy!==uLastHistoryBusy){uLastHistoryBusy=busy;uSync();}};
   onOrientation=function(e){uBaseOrientation(e);uCollectStage();};
   clearAcquiredHeading=function(){uBaseClear();uClearNormal();uCancelStage('未確定',false);};
   async function uStart(k){
@@ -1421,7 +1452,7 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
   $('downloadBtn').onclick=()=>{const s=state.latestSession;if(s)download(s.session_id+'.csv',selectedCsvText([s]));};
   $('downloadAllBtn').onclick=async()=>{try{const ss=await getSessions();if(ss.length)download('solarwatch_iphone_field_all.csv',selectedCsvText(ss));}catch(e){$('historyStatus').textContent='CSVを作成できません: '+String(e?.message||e);}};
   const uBridge=window.__solarwatchRecoveryBridge,uInvalidate=uBridge.invalidate;
-  uBridge.render=render;uBridge.protected=uBusy;uBridge.allowFeature=uAllow;uBridge.diagnosticsEnabled=()=>uFlags().permission;
+  uBridge.render=render;uBridge.protected=uBusy;uBridge.allowFeature=uAllow;uBridge.diagnosticsEnabled=()=>uFlags().permission;uBridge.sensorModeEnabled=()=>uFlags().sensor;
   uBridge.setFeatureSnapshot=s=>{const prev=U.features;U.features=s;if(['orientation','motion','camera','gps'].some(k=>prev[k]?.status!==s[k]?.status||prev[k]?.measurementReady!==s[k]?.measurementReady))render();};
   uBridge.invalidate=function(k,reason){const prior=state.recordAbortReason;uInvalidate.call(uBridge,k,reason);if(U.run?.kind==='sensor'&&!['orientation','motion'].includes(k))state.recordAbortReason=prior;if(['orientation','motion'].includes(k)){uClearNormal();uCancelStage('方位基準再取得待ち',false);uSync();}};
   uSync();
@@ -1430,6 +1461,6 @@ input{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;fon
 })();
 </script>
 <script src="unified-bias-mode.js?v=20261215a"></script>
-<script type="module" src="modules/unified-recovery.js?v=20261215a"></script>
+<script type="module" src="modules/unified-recovery.js?v=20261215b"></script>
 </body>
 </html>

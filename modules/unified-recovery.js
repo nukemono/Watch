@@ -77,13 +77,14 @@ export function installRecovery(bridge,doc=document,env=globalThis,factory=creat
     const result=k==='camera'?acq.startCamera('rear'):acq[methods[k]]();
     sync();return result;
   }
+  bridge.requestSensor=k=>['orientation','motion'].includes(k)&&bridge.sensorModeEnabled?.()===true?request(k):false;
   for(const k of keys){rows[k].button.onclick=()=>void request(k);rows[k].stop.onclick=()=>{if(!disposed&&!bridge.protected()&&bridge.diagnosticsEnabled()){acq.stop(k);sync();}};}
   start.onclick=()=>{const next=keys.find(k=>bridge.allowFeature(k)&&canRequest(k,acq.snapshot()[k]));if(next)void request(next);};
   const onHide=()=>{acq.stopAll();sync();};
   const onShow=()=>sync();
   env.addEventListener('pagehide',onHide);env.addEventListener('pageshow',onShow);
   timer=env.setInterval(sync,300);
-  sync();
+  sync();bridge.render();
   return {snapshot:acq.snapshot,request,dispose(){if(disposed)return;acq.stopAll();disposed=true;env.clearInterval(timer);env.removeEventListener('pagehide',onHide);env.removeEventListener('pageshow',onShow);bridge.setReady(false);}};
 }
 function boot(){
